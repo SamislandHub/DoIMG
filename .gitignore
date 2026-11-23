@@ -1,0 +1,14 @@
+# 本地截图与临时缓存
+.screenshots/
+.trae-html-share-packages/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# 杂项
+*.log
+node_modules/

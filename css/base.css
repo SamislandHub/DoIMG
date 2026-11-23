@@ -1,0 +1,117 @@
+/* 基础层：主题变量、全局重置与通用按钮 */
+:root {
+  --bg: #0b0a08;
+  --bg-panel: #0f0d0a;
+  --bg-elev: #17140f;
+  --line: rgba(240, 232, 220, 0.08);
+  --line-strong: rgba(240, 232, 220, 0.16);
+  --text: #f1eae0;
+  --muted: #8b8173;
+  --accent: #e8a44c;
+  --accent-soft: rgba(232, 164, 76, 0.14);
+  --radius: 8px;
+  --font-body: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: "Instrument Serif", Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+}
+
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+svg.icon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* 按钮 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.12s;
+}
+.btn:hover { background: rgba(255, 255, 255, 0.045); border-color: rgba(240, 232, 220, 0.3); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+/* 纯图标工具按钮 */
+.btn-icon { width: 34px; padding: 0; }
+.btn-icon svg.icon { width: 16px; height: 16px; }
+.btn-icon.active {
+  color: var(--accent);
+  border-color: rgba(232, 164, 76, 0.55);
+  background: var(--accent-soft);
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1b1408;
+  font-weight: 500;
+}
+.btn-primary:hover { background: #f2b35f; border-color: #f2b35f; }
+.btn-primary:disabled:hover { background: var(--accent); border-color: var(--accent); }
+
+/* 主题色幽灵按钮：保留透明底与描边，用于参数条内的「应用」 */
+.btn-accent {
+  color: var(--accent);
+  border-color: rgba(232, 164, 76, 0.55);
+}
+.btn-accent:hover {
+  background: var(--accent-soft);
+  border-color: rgba(232, 164, 76, 0.75);
+}
+
+.text-btn {
+  margin-left: auto;
+  background: none;
+  border: none;
+  padding: 2px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.text-btn:hover { color: var(--accent); }

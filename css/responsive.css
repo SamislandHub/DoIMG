@@ -1,0 +1,33 @@
+/* 响应式与动效偏好 */
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(230px, 1fr) auto;
+  }
+  .stage-viewport { padding: 38px 14px 62px; }
+  .panel {
+    max-height: 46vh;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .view-bar { right: 8px; bottom: 8px; }
+}
+
+@media (max-width: 560px) {
+  .topbar { padding: 0 10px; }
+  .topbar-tools, .topbar-actions { gap: 3px; }
+  .tool-group + .tool-group { margin-left: 5px; padding-left: 5px; }
+  .topbar .btn { padding: 0 8px; gap: 0; }
+  .topbar .btn-label { display: none; }
+  .topbar .btn svg.icon { width: 16px; height: 16px; }
+}
+
+@media (max-width: 520px) {
+  .preset-grid { grid-template-columns: 1fr 1fr; }
+  .topbar { padding: 0 12px; }
+  .topbar .btn { padding: 0 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

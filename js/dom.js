@@ -1,0 +1,135 @@
+/* DOM 层：元素引用与控件显示格式化 */
+(function () {
+  const D = (window.Doimage = window.Doimage || {});
+
+  D.getElements = () => ({
+    fileInput: document.getElementById('fileInput'),
+    newBtn: document.getElementById('newBtn'),
+    newModal: document.getElementById('newModal'),
+    newPresets: document.getElementById('newPresets'),
+    newW: document.getElementById('newW'),
+    newH: document.getElementById('newH'),
+    newBg: document.getElementById('newBg'),
+    newCreate: document.getElementById('newCreate'),
+    openBtn: document.getElementById('openBtn'),
+    fileMenu: document.getElementById('fileMenu'),
+    fileNew: document.getElementById('fileNew'),
+    exportBtn: document.getElementById('exportBtn'),
+    exportModal: document.getElementById('exportModal'),
+    exportFormats: document.getElementById('exportFormats'),
+    exportQualityBlock: document.getElementById('exportQualityBlock'),
+    exportQuality: document.getElementById('exportQuality'),
+    exportName: document.getElementById('exportName'),
+    exportExt: document.getElementById('exportExt'),
+    exportFileName: document.getElementById('exportFileName'),
+    exportConfirm: document.getElementById('exportConfirm'),
+    stage: document.getElementById('stage'),
+    stageViewport: document.getElementById('stageViewport'),
+    canvasWrap: document.getElementById('canvasWrap'),
+    shapePreview: document.getElementById('shapePreview'),
+    canvas: document.getElementById('canvas'),
+    layerBox: document.getElementById('layerBox'),
+    guideLayer: document.getElementById('guideLayer'),
+    rulerWrap: document.getElementById('rulerWrap'),
+    rulerH: document.getElementById('rulerH'),
+    rulerV: document.getElementById('rulerV'),
+    rulerHCanvas: document.getElementById('rulerHCanvas'),
+    rulerVCanvas: document.getElementById('rulerVCanvas'),
+    rangeH: document.getElementById('rangeH'),
+    rangeV: document.getElementById('rangeV'),
+    cropLayer: document.getElementById('cropLayer'),
+    cropBox: document.getElementById('cropBox'),
+    cropActions: document.getElementById('cropActions'),
+    cropBtn: document.getElementById('cropBtn'),
+    cropW: document.getElementById('cropW'),
+    cropH: document.getElementById('cropH'),
+    cropAngle: document.getElementById('cropAngle'),
+    cropTL: document.getElementById('cropTL'),
+    cropTR: document.getElementById('cropTR'),
+    cropBL: document.getElementById('cropBL'),
+    cropBR: document.getElementById('cropBR'),
+    applyCrop: document.getElementById('applyCrop'),
+    cancelCrop: document.getElementById('cancelCrop'),
+    viewBar: document.getElementById('viewBar'),
+    rulerToggle: document.getElementById('rulerToggle'),
+    guideToggle: document.getElementById('guideToggle'),
+    zoomOut: document.getElementById('zoomOut'),
+    zoomIn: document.getElementById('zoomIn'),
+    zoomValue: document.getElementById('zoomValue'),
+    fitBtn: document.getElementById('fitBtn'),
+    panelToggle: document.getElementById('panelToggle'),
+    panel: document.querySelector('.panel'),
+    rotateBtn: document.getElementById('rotateBtn'),
+    rotateActions: document.getElementById('rotateActions'),
+    rotateClose: document.getElementById('rotateClose'),
+    rotateLeft: document.getElementById('rotateLeft'),
+    rotateRight: document.getElementById('rotateRight'),
+    flipH: document.getElementById('flipH'),
+    flipV: document.getElementById('flipV'),
+    undoBtn: document.getElementById('undoBtn'),
+    redoBtn: document.getElementById('redoBtn'),
+    resetBtn: document.getElementById('resetBtn'),
+    resetAdjust: document.getElementById('resetAdjust'),
+    layerList: document.getElementById('layerList'),
+    layerCount: document.getElementById('layerCount'),
+    layerAdd: document.getElementById('layerAdd'),
+    layerOpacity: document.getElementById('layerOpacity'),
+    posGroup: document.getElementById('posGroup'),
+    layerX: document.getElementById('layerX'),
+    layerY: document.getElementById('layerY'),
+    layerMenu: document.getElementById('layerMenu'),
+    addRaster: document.getElementById('addRaster'),
+    addImage: document.getElementById('addImage'),
+    addText: document.getElementById('addText'),
+    layerImageInput: document.getElementById('layerImageInput'),
+    brushBtn: document.getElementById('brushBtn'),
+    textBtn: document.getElementById('textBtn'),
+    imageBtn: document.getElementById('imageBtn'),
+    rectBtn: document.getElementById('rectBtn'),
+    eraserBtn: document.getElementById('eraserBtn'),
+    fillBtn: document.getElementById('fillBtn'),
+    paintSize: document.getElementById('paintSize'),
+    paintColor: document.getElementById('paintColor'),
+    toolActions: document.getElementById('toolActions'),
+    toolCancel: document.getElementById('toolCancel'),
+    toolSizeGroup: document.getElementById('toolSizeGroup'),
+    toolColorGroup: document.getElementById('toolColorGroup'),
+    textGroup: document.getElementById('textGroup'),
+    textContent: document.getElementById('textContent'),
+    textSize: document.getElementById('textSize'),
+    textColor: document.getElementById('textColor'),
+    shapeGroup: document.getElementById('shapeGroup'),
+    shapeTL: document.getElementById('shapeTL'),
+    shapeTR: document.getElementById('shapeTR'),
+    shapeBL: document.getElementById('shapeBL'),
+    shapeBR: document.getElementById('shapeBR'),
+    shapeColor: document.getElementById('shapeColor'),
+    shapeW: document.getElementById('shapeW'),
+    shapeH: document.getElementById('shapeH'),
+    tabLayers: document.getElementById('tabLayers'),
+    tabCanvas: document.getElementById('tabCanvas'),
+    paneLayers: document.getElementById('paneLayers'),
+    paneCanvas: document.getElementById('paneCanvas'),
+    presets: document.getElementById('presets'),
+    sliders: [...document.querySelectorAll('input[data-adj]')],
+    editTools: [...document.querySelectorAll('.edit-tool')]
+  });
+
+  /* 载入文档后统一切换编辑状态 */
+  D.setLoaded = (els, loaded) => {
+    els.canvasWrap.hidden = !loaded;
+    els.viewBar.hidden = !loaded;
+    els.exportBtn.disabled = !loaded;
+    els.editTools.forEach((btn) => { btn.disabled = !loaded; });
+  };
+
+  D.formatAdjust = (key, value) => (key === 'hue' ? `${value}°` : `${value}%`);
+
+  D.updateFill = (input) => {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const value = Number(input.value);
+    const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
+    input.style.setProperty('--p', `${percent}%`);
+  };
+})();

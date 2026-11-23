@@ -1,0 +1,927 @@
+/* 图层组件：图层数据、合成、增删排序、文档级变换与面板交互 */
+(function () {
+  const D = (window.Doimage = window.Doimage || {});
+
+  D.createLayers = ({ els, state, renderer, onCommit = () => {} }) => {
+    let idSeq = 0;
+    let nameSeq = 1;
+    let syncedLayerId = null;
+    let forcePanelSync = false;
+    const changeListeners = new Set();
+
+    function notifyChange() {
+      const layer = active();
+      changeListeners.forEach((listener) => listener(layer));
+    }
+
+    function onChange(listener) {
+      changeListeners.add(listener);
+    }
+
+    function active() {
+      return state.layers.find((layer) => layer.id === state.activeLayerId) || null;
+    }
+
+    function makeCanvas(width, height) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      return canvas;
+    }
+
+    function makeLayer(canvas, name, isBase = false, type = 'raster') {
+      /* offsetX/offsetY 为图层相对画布的像素偏移；rotation 为绕图层中心的旋转角度（度）；scaleX/scaleY 为缩放倍率 */
+      return {
+        id: ++idSeq, name, canvas, visible: true, opacity: 1, isBase, type,
+        offsetX: 0, offsetY: 0, rotation: 0, scaleX: 1, scaleY: 1
+      };
+    }
+
+    /* 文档尺寸始终由背景层决定，与当前选中图层无关 */
+    function syncWork() {
+      const base = state.layers[0] || null;
+      state.work = base ? base.canvas : null;
+      const current = active();
+      if (!current) {
+        const last = state.layers[state.layers.length - 1];
+        state.activeLayerId = last ? last.id : null;
+      }
+    }
+
+    /* 载入图片或新建画布：重建为单一背景图层 */
+    function reset(canvas, name = '背景') {
+      idSeq = 0;
+      nameSeq = 1;
+      const layer = makeLayer(canvas, name, true, 'base');
+      state.layers = [layer];
+      state.activeLayerId = layer.id;
+      state.work = canvas;
+      syncPanel();
+    }
+
+    /* 最底层固定为背景层；画布尺寸以最顶层图层为准 */
+    function baseLayer() {
+      return state.layers[0] || null;
+    }
+
+    function insert(layer) {
+      const index = state.layers.findIndex((item) => item.id === state.activeLayerId);
+      state.layers.splice(index + 1, 0, layer);
+      state.activeLayerId = layer.id;
+      syncWork();
+      syncPanel();
+      renderer.render();
+      onCommit();
+    }
+
+    function addLayer() {
+      const base = baseLayer();
+      if (!base) return;
+      const canvas = makeCanvas(base.canvas.width, base.canvas.height);
+      insert(makeLayer(canvas, `图层 ${++nameSeq}`));
+    }
+
+    function duplicate(target) {
+      const layer = target || active();
+      if (!layer) return;
+      const copy = makeLayer(D.cloneCanvas(layer.canvas), `${layer.name} 副本`, false, layer.type === 'text' ? 'raster' : layer.type);
+      copy.offsetX = layer.offsetX || 0;
+      copy.offsetY = layer.offsetY || 0;
+      copy.rotation = layer.rotation || 0;
+      copy.scaleX = layer.scaleX || 1;
+      copy.scaleY = layer.scaleY || 1;
+      copy.opacity = layer.opacity;
+      copy.visible = layer.visible;
+      if (layer.shape) copy.shape = { ...layer.shape, radius: { ...layer.shape.radius } };
+      insert(copy);
+    }
+
+    /* 图片图层：画布尺寸等于图片原始尺寸，默认在文档中居中 */
+    function addImageLayer(file) {
+      const base = baseLayer();
+      if (!base || !file.type.startsWith('image/')) return;
+      const docW = base.canvas.width;
+      const docH = base.canvas.height;
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        const width = Math.max(1, image.naturalWidth);
+        const height = Math.max(1, image.naturalHeight);
+        const canvas = makeCanvas(width, height);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, 0, 0, width, height);
+        const name = file.name.replace(/\.[^.]+$/, '') || '图片图层';
+        const layer = makeLayer(canvas, name, false, 'image');
+        layer.offsetX = Math.round((docW - width) / 2);
+        layer.offsetY = Math.round((docH - height) / 2);
+        insert(layer);
+      };
+      image.onerror = () => URL.revokeObjectURL(url);
+      image.src = url;
+    }
+
+    /* 文字图层：画布尺寸贴合文字内容，属性独立保存，修改后重建画布 */
+    function renderText(layer) {
+      const size = Math.max(1, layer.fontSize || 48);
+      const font = `500 ${size}px "IBM Plex Sans", "Microsoft YaHei", sans-serif`;
+      const lines = String(layer.text ?? '').split('\n');
+      const lineHeight = size * 1.3;
+
+      const probe = makeCanvas(1, 1).getContext('2d');
+      probe.font = font;
+      let textWidth = 0;
+      lines.forEach((line) => {
+        textWidth = Math.max(textWidth, probe.measureText(line).width);
+      });
+
+      /* 预留少量内边距，避免字形贴边被裁切 */
+      const pad = Math.ceil(size * 0.3);
+      const width = Math.max(1, Math.ceil(textWidth) + pad * 2);
+      const height = Math.max(1, Math.ceil(lines.length * lineHeight));
+      const canvas = makeCanvas(width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.font = font;
+      ctx.fillStyle = layer.color || '#111111';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const startY = height / 2 - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, index) => {
+        ctx.fillText(line, width / 2, startY + index * lineHeight);
+      });
+      layer.canvas = canvas;
+    }
+
+    function addTextLayer() {
+      const base = baseLayer();
+      if (!base) return;
+      const docW = base.canvas.width;
+      const docH = base.canvas.height;
+      const layer = makeLayer(makeCanvas(1, 1), `文字 ${nameSeq++}`, false, 'text');
+      layer.text = '输入文字';
+      layer.fontSize = D.clamp(Math.round(docW / 14), 24, 160);
+      layer.color = els.paintColor ? els.paintColor.value : '#111111';
+      renderText(layer);
+      layer.offsetX = Math.round((docW - layer.canvas.width) / 2);
+      layer.offsetY = Math.round((docH - layer.canvas.height) / 2);
+      insert(layer);
+
+      /* 文字需要在面板中编辑，创建后自动展开图层面板 */
+      if (document.body.classList.contains('panel-hidden')) els.panelToggle.click();
+      if (els.tabLayers.getAttribute('aria-selected') !== 'true') els.tabLayers.click();
+      els.textContent.focus();
+      els.textContent.select();
+    }
+
+    function updateText(id, patch) {
+      const layer = state.layers.find((item) => item.id === id);
+      if (!layer || layer.type !== 'text') return;
+      /* 重绘会改变画布尺寸，保持文字块中心位置不变 */
+      const centerX = (layer.offsetX || 0) + layer.canvas.width / 2;
+      const centerY = (layer.offsetY || 0) + layer.canvas.height / 2;
+      Object.assign(layer, patch);
+      renderText(layer);
+      layer.offsetX = Math.round(centerX - layer.canvas.width / 2);
+      layer.offsetY = Math.round(centerY - layer.canvas.height / 2);
+      renderer.render();
+    }
+
+    /* 矩形工具：每次拖拽生成独立图层，画布尺寸等于矩形大小 */
+    /* 四角圆角按宽高分别限制，避免相邻圆角互相覆盖 */
+    function cornerRadii(radius, width, height) {
+      const max = Math.min(width, height) / 2;
+      const base = typeof radius === 'number' ? { tl: radius, tr: radius, br: radius, bl: radius } : (radius || {});
+      const pick = (value) => D.clamp(Math.round(Number(value) || 0), 0, Math.max(0, Math.floor(max)));
+      return { tl: pick(base.tl), tr: pick(base.tr), br: pick(base.br), bl: pick(base.bl) };
+    }
+
+    /* 用四角圆角路径填充矩形（左上 → 右上 → 右下 → 左下） */
+    function shapePath(ctx, width, height, radius) {
+      const r = cornerRadii(radius, width, height);
+      ctx.beginPath();
+      ctx.moveTo(r.tl, 0);
+      ctx.lineTo(width - r.tr, 0);
+      if (r.tr) ctx.arcTo(width, 0, width, r.tr, r.tr);
+      ctx.lineTo(width, height - r.br);
+      if (r.br) ctx.arcTo(width, height, width - r.br, height, r.br);
+      ctx.lineTo(r.bl, height);
+      if (r.bl) ctx.arcTo(0, height, 0, height - r.bl, r.bl);
+      ctx.lineTo(0, r.tl);
+      if (r.tl) ctx.arcTo(0, 0, r.tl, 0, r.tl);
+      ctx.closePath();
+    }
+
+    function paintShape(layer, width, height) {
+      const canvas = makeCanvas(width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = layer.shape.color;
+      shapePath(ctx, width, height, layer.shape.radius);
+      ctx.fill();
+      layer.canvas = canvas;
+    }
+
+    function addRectLayer(x, y, width, height, color) {
+      const w = Math.max(1, Math.round(width));
+      const h = Math.max(1, Math.round(height));
+      const layer = makeLayer(makeCanvas(1, 1), `矩形 ${nameSeq++}`, false, 'raster');
+      layer.shape = { radius: { tl: 0, tr: 0, br: 0, bl: 0 }, color };
+      paintShape(layer, w, h);
+      layer.offsetX = Math.round(x);
+      layer.offsetY = Math.round(y);
+      insert(layer);
+
+      /* 矩形参数在面板中调整，创建后自动展开面板与图层页 */
+      if (document.body.classList.contains('panel-hidden')) els.panelToggle.click();
+      if (els.tabLayers.getAttribute('aria-selected') !== 'true') els.tabLayers.click();
+    }
+
+    /* 调整矩形圆角与宽高，左上角位置不变 */
+    /* 调整矩形四角圆角与宽高，左上角位置不变 */
+    function updateShape(id, patch) {
+      const layer = state.layers.find((item) => item.id === id);
+      if (!layer || !layer.shape) return;
+      const width = D.clamp(Math.round(patch.width ?? layer.canvas.width), 1, 4000);
+      const height = D.clamp(Math.round(patch.height ?? layer.canvas.height), 1, 4000);
+      const current = cornerRadii(layer.shape.radius, width, height);
+      const next = patch.radius ? cornerRadii({ ...current, ...patch.radius }, width, height) : current;
+      /* 替换对象而不是原地修改，避免影响历史快照里的旧参数 */
+      layer.shape = { color: patch.color || layer.shape.color, radius: next };
+      paintShape(layer, width, height);
+      renderer.render();
+    }
+
+    function remove(target) {
+      const layer = target || active();
+      if (!layer || layer.isBase || state.layers.length <= 1) return;
+      const wasActive = layer.id === state.activeLayerId;
+      const index = state.layers.indexOf(layer);
+      state.layers.splice(index, 1);
+      if (wasActive) {
+        const next = state.layers[Math.min(index, state.layers.length - 1)];
+        state.activeLayerId = next.id;
+      }
+      syncWork();
+      syncPanel();
+      renderer.render();
+      onCommit();
+    }
+
+    /* delta 为正表示向顶层移动 */
+    function move(delta, sourceLayer) {
+      const layer = sourceLayer || active();
+      if (!layer || layer.isBase) return;
+      const index = state.layers.indexOf(layer);
+      const target = index + delta;
+      const min = state.layers[0] && state.layers[0].isBase ? 1 : 0;
+      if (target < min || target >= state.layers.length) return;
+      state.layers.splice(index, 1);
+      state.layers.splice(target, 0, layer);
+      syncPanel();
+      renderer.render();
+      onCommit();
+    }
+
+    function select(id) {
+      /* 裁剪、旋转进行中禁止切换图层 */
+      if (state.layerLocked) return;
+      if (!state.layers.some((layer) => layer.id === id)) return;
+      state.activeLayerId = id;
+      syncWork();
+      syncPanel();
+    }
+
+    function toggle(id) {
+      const layer = state.layers.find((item) => item.id === id);
+      if (!layer) return;
+      layer.visible = !layer.visible;
+      syncPanel();
+      renderer.render();
+      onCommit();
+    }
+
+    function setOpacity(value) {
+      const layer = active();
+      if (!layer) return;
+      layer.opacity = D.clamp(value, 0, 1);
+      renderer.render();
+    }
+
+    function replaceAll(mapCanvas) {
+      const docW = state.work ? state.work.width : 0;
+      const docH = state.work ? state.work.height : 0;
+      state.layers.forEach((layer) => {
+        let source = layer.canvas;
+        const scaleX = layer.scaleX || 1;
+        const scaleY = layer.scaleY || 1;
+        /* 文档级变换前先把图层（含偏移、缩放与旋转）烘焙为文档尺寸画布，避免位置错乱 */
+        if (source.width !== docW || source.height !== docH || layer.offsetX || layer.offsetY
+          || layer.rotation || scaleX !== 1 || scaleY !== 1) {
+          const baked = makeCanvas(docW, docH);
+          const bctx = baked.getContext('2d');
+          if (layer.rotation) {
+            const width = source.width * scaleX;
+            const height = source.height * scaleY;
+            const cx = (layer.offsetX || 0) + width / 2;
+            const cy = (layer.offsetY || 0) + height / 2;
+            bctx.translate(cx, cy);
+            bctx.rotate((layer.rotation * Math.PI) / 180);
+            bctx.drawImage(source, -width / 2, -height / 2, width, height);
+          } else {
+            bctx.drawImage(
+              source,
+              layer.offsetX || 0,
+              layer.offsetY || 0,
+              source.width * scaleX,
+              source.height * scaleY
+            );
+          }
+          source = baked;
+          layer.offsetX = 0;
+          layer.offsetY = 0;
+          layer.rotation = 0;
+          layer.scaleX = 1;
+          layer.scaleY = 1;
+        }
+        layer.canvas = mapCanvas(source);
+        /* 文档级变换后的文字画布已栅格化，矩形参数不再成立 */
+        if (layer.type === 'text') layer.type = 'raster';
+        layer.shape = null;
+      });
+      syncWork();
+      syncPanel();
+    }
+
+    /* 调整画布：全部图层按中心对齐重建；白色/透明会重设最底层的背景 */
+    function resizeAll(width, height, fill) {
+      const docW = state.work ? state.work.width : width;
+      const docH = state.work ? state.work.height : height;
+      const shiftX = Math.round((width - docW) / 2);
+      const shiftY = Math.round((height - docH) / 2);
+      state.layers.forEach((layer) => {
+        const source = layer.canvas;
+        const next = makeCanvas(width, height);
+        const ctx = next.getContext('2d');
+
+        if (layer.isBase && fill !== 'keep') {
+          if (fill === 'white') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+          }
+        } else {
+          /* 非背景层按文档整体位移量跟随移动，保持相对位置；缩放与角度一并烘焙 */
+          const offsetX = layer.offsetX || 0;
+          const offsetY = layer.offsetY || 0;
+          const scaleX = layer.scaleX || 1;
+          const scaleY = layer.scaleY || 1;
+          if (layer.rotation) {
+            const width = source.width * scaleX;
+            const height = source.height * scaleY;
+            const cx = shiftX + offsetX + width / 2;
+            const cy = shiftY + offsetY + height / 2;
+            ctx.translate(cx, cy);
+            ctx.rotate((layer.rotation * Math.PI) / 180);
+            ctx.drawImage(source, -width / 2, -height / 2, width, height);
+          } else {
+            ctx.drawImage(source, shiftX + offsetX, shiftY + offsetY, source.width * scaleX, source.height * scaleY);
+          }
+        }
+        layer.canvas = next;
+        layer.offsetX = 0;
+        layer.offsetY = 0;
+        layer.rotation = 0;
+        layer.scaleX = 1;
+        layer.scaleY = 1;
+        if (layer.type === 'text') layer.type = 'raster';
+        layer.shape = null;
+      });
+      syncWork();
+      syncPanel();
+    }
+
+    /* 圆角遮罩：用 destination-in 只保留四角圆角路径内的像素 */
+    function maskCorners(ctx, width, height, radius) {
+      if (!radius) return;
+      ctx.globalCompositeOperation = 'destination-in';
+      shapePath(ctx, width, height, radius);
+      ctx.fill();
+    }
+
+    /* 裁剪即修改画布尺寸：只裁背景层与画布，其他图层保持画布与位置不变；radius 为四角圆角（原图像素），angle 为内容旋转角度（度） */
+    function cropAll(sx, sy, sw, sh, radius, angle) {
+      if (angle) {
+        /* 旋转裁剪需要内容绕框中心旋转，所有图层重建后才能与预览一致 */
+        replaceAll((source) => {
+          const next = makeCanvas(sw, sh);
+          const ctx = next.getContext('2d');
+          ctx.translate(sw / 2, sh / 2);
+          ctx.rotate((angle * Math.PI) / 180);
+          ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
+          ctx.drawImage(source, 0, 0);
+          maskCorners(ctx, sw, sh, radius);
+          return next;
+        });
+        return;
+      }
+
+      /* 普通裁剪只改背景层画布尺寸，其他图层不缩放、不移动，超出画布的部分自然不可见 */
+      const base = baseLayer();
+      if (!base) return;
+      const next = makeCanvas(sw, sh);
+      const ctx = next.getContext('2d');
+      ctx.drawImage(base.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      maskCorners(ctx, sw, sh, radius);
+      base.canvas = next;
+      base.offsetX = 0;
+      base.offsetY = 0;
+      syncWork();
+      syncPanel();
+    }
+
+    /* 把缩放与角度烘焙进自身画布（画布扩为变换后包围盒，中心位置不变），供裁剪等需要轴对齐像素的操作使用 */
+    function bakeTransform(layer) {
+      const angle = layer.rotation || 0;
+      const scaleX = layer.scaleX || 1;
+      const scaleY = layer.scaleY || 1;
+      if (!angle && scaleX === 1 && scaleY === 1) return;
+      const source = layer.canvas;
+      const width = source.width * scaleX;
+      const height = source.height * scaleY;
+      const rad = (angle * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(rad));
+      const sin = Math.abs(Math.sin(rad));
+      const nextW = Math.max(1, Math.round(width * cos + height * sin));
+      const nextH = Math.max(1, Math.round(width * sin + height * cos));
+      const next = makeCanvas(nextW, nextH);
+      const ctx = next.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(nextW / 2, nextH / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(source, -width / 2, -height / 2, width, height);
+      layer.offsetX = Math.round((layer.offsetX || 0) + (width - nextW) / 2);
+      layer.offsetY = Math.round((layer.offsetY || 0) + (height - nextH) / 2);
+      layer.canvas = next;
+      layer.rotation = 0;
+      layer.scaleX = 1;
+      layer.scaleY = 1;
+    }
+
+    /* 普通图层裁剪：只保留裁剪框内属于该图层的部分；有角度时输出为裁剪框大小的新画布 */
+    function cropLayer(sx, sy, sw, sh, radius, angle) {
+      const layer = active();
+      if (!layer || layer.isBase) return;
+      /* 先按当前缩放与角度栅格化为轴对齐画布，保证裁剪结果与屏幕所见一致 */
+      bakeTransform(layer);
+      const offsetX = layer.offsetX || 0;
+      const offsetY = layer.offsetY || 0;
+      const source = layer.canvas;
+
+      if (angle) {
+        /* 内容绕裁剪框中心旋转，输出框内区域并放到裁剪框位置 */
+        const next = makeCanvas(sw, sh);
+        const ctx = next.getContext('2d');
+        ctx.translate(sw / 2, sh / 2);
+        ctx.rotate((angle * Math.PI) / 180);
+        ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
+        ctx.drawImage(source, offsetX, offsetY);
+        maskCorners(ctx, sw, sh, radius);
+        layer.canvas = next;
+        layer.offsetX = Math.round(sx);
+        layer.offsetY = Math.round(sy);
+      } else {
+        /* 裁剪框（文档坐标）与图层范围的交集 */
+        const x1 = Math.max(sx, offsetX);
+        const y1 = Math.max(sy, offsetY);
+        const x2 = Math.min(sx + sw, offsetX + source.width);
+        const y2 = Math.min(sy + sh, offsetY + source.height);
+        const w = Math.max(1, Math.round(x2 - x1));
+        const h = Math.max(1, Math.round(y2 - y1));
+
+        if (x2 <= x1 || y2 <= y1) {
+          layer.canvas = makeCanvas(1, 1);
+          layer.offsetX = Math.round(sx);
+          layer.offsetY = Math.round(sy);
+        } else {
+          const next = makeCanvas(w, h);
+          const ctx = next.getContext('2d');
+          ctx.drawImage(source, x1 - offsetX, y1 - offsetY, w, h, 0, 0, w, h);
+          maskCorners(ctx, w, h, radius);
+          layer.canvas = next;
+          layer.offsetX = Math.round(x1);
+          layer.offsetY = Math.round(y1);
+        }
+      }
+      /* 裁剪后文字像素已改变，转为普通图层；矩形几何已破坏，取消矩形参数 */
+      if (layer.type === 'text') layer.type = 'raster';
+      layer.shape = null;
+      syncWork();
+      syncPanel();
+    }
+
+    function isBaseActive() {
+      const layer = active();
+      return !!(layer && layer.isBase);
+    }
+
+    function rotateAll(direction) {
+      replaceAll((source) => {
+        const next = makeCanvas(source.height, source.width);
+        const ctx = next.getContext('2d');
+        ctx.translate(next.width / 2, next.height / 2);
+        ctx.rotate((direction * Math.PI) / 2);
+        ctx.drawImage(source, -source.width / 2, -source.height / 2);
+        return next;
+      });
+    }
+
+    function flipAll(axis) {
+      replaceAll((source) => {
+        const next = makeCanvas(source.width, source.height);
+        const ctx = next.getContext('2d');
+        ctx.translate(axis === 'h' ? next.width : 0, axis === 'v' ? next.height : 0);
+        ctx.scale(axis === 'h' ? -1 : 1, axis === 'v' ? -1 : 1);
+        ctx.drawImage(source, 0, 0);
+        return next;
+      });
+    }
+
+    /* 角度归一到 (-180, 180]，与图层角度取值范围一致 */
+    function normalizeAngle(angle) {
+      const value = ((angle % 360) + 360) % 360;
+      return Math.round(value > 180 ? value - 360 : value);
+    }
+
+    /* 图层级 90° 旋转：只改当前图层的角度，绕自身中心转，不改画布尺寸与其他图层 */
+    function rotateLayer(direction, target) {
+      const layer = target || active();
+      if (!layer || layer.isBase) return;
+      layer.rotation = normalizeAngle((layer.rotation || 0) + direction * 90);
+      syncPanel();
+    }
+
+    /* 图层级翻转：水平/垂直镜像自身像素，位置与角度不变；文字翻转后转为普通图层 */
+    function flipLayer(axis, target) {
+      const layer = target || active();
+      if (!layer || layer.isBase) return;
+      const source = layer.canvas;
+      const next = makeCanvas(source.width, source.height);
+      const ctx = next.getContext('2d');
+      ctx.translate(axis === 'h' ? next.width : 0, axis === 'v' ? next.height : 0);
+      ctx.scale(axis === 'h' ? -1 : 1, axis === 'v' ? -1 : 1);
+      ctx.drawImage(source, 0, 0);
+      layer.canvas = next;
+      if (layer.type === 'text') layer.type = 'raster';
+      syncPanel();
+    }
+
+    /* ---------- 面板 ---------- */
+    function drawThumb(canvas, source) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const scale = Math.min(canvas.width / source.width, canvas.height / source.height);
+      const width = Math.max(1, Math.round(source.width * scale));
+      const height = Math.max(1, Math.round(source.height * scale));
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(source, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    }
+
+    function syncControls() {
+      const layer = active();
+
+      els.layerAdd.disabled = !state.work;
+      els.layerOpacity.disabled = !layer;
+
+      els.layerOpacity.value = layer ? Math.round(layer.opacity * 100) : 100;
+      D.updateFill(els.layerOpacity);
+      const output = els.layerOpacity.closest('.slider-row').querySelector('output');
+      if (output) output.textContent = `${els.layerOpacity.value}%`;
+    }
+
+    function syncTextPanel() {
+      const layer = active();
+      const isText = !!(layer && layer.type === 'text');
+      els.textGroup.hidden = !isText;
+      if (!isText) return;
+
+      if (forcePanelSync || document.activeElement !== els.textContent) {
+        els.textContent.value = layer.text || '';
+      }
+      els.textSize.value = String(layer.fontSize);
+      D.updateFill(els.textSize);
+      const output = els.textSize.closest('.slider-row').querySelector('output');
+      if (output) output.textContent = String(layer.fontSize);
+      els.textColor.value = layer.color || '#111111';
+    }
+
+    function syncPanel() {
+      /* 切换图层时强制刷新面板数值：画布按下会 preventDefault，旧输入框可能保持聚焦，
+         “正在编辑不覆盖”的保护逻辑会让新图层的属性显示成旧值 */
+      forcePanelSync = syncedLayerId !== state.activeLayerId;
+      syncedLayerId = state.activeLayerId;
+      els.layerCount.textContent = String(state.layers.length);
+      els.layerList.textContent = '';
+
+      /* 数组底层在前，面板顶层显示在最上方 */
+      [...state.layers].reverse().forEach((layer) => {
+        const row = document.createElement('div');
+        row.className = `layer-item${layer.id === state.activeLayerId ? ' active' : ''}`;
+        row.dataset.id = String(layer.id);
+
+        const eye = document.createElement('button');
+        eye.type = 'button';
+        eye.className = `layer-eye${layer.visible ? '' : ' is-off'}`;
+        eye.dataset.action = 'toggle';
+        eye.title = layer.visible ? '隐藏图层' : '显示图层';
+        eye.setAttribute('aria-label', eye.title);
+        eye.innerHTML = `<svg class="icon"><use href="#${layer.visible ? 'i-eye' : 'i-eye-off'}"/></svg>`;
+
+        const thumb = document.createElement('canvas');
+        thumb.className = 'layer-thumb';
+        thumb.width = 34;
+        thumb.height = 26;
+        drawThumb(thumb, layer.canvas);
+
+        const name = document.createElement('span');
+        name.className = 'layer-name';
+        name.textContent = layer.name;
+        name.title = layer.name;
+
+        row.append(eye, thumb, name);
+        if (layer.shape || layer.type === 'text' || layer.type === 'image') {
+          const kind = document.createElement('span');
+          kind.className = 'layer-kind';
+          kind.textContent = layer.shape ? '矩形' : layer.type === 'text' ? '文字' : '图片';
+          row.append(kind);
+        }
+
+        /* 行末操作：复制、上移、下移、删除，作用于本行图层 */
+        const actions = document.createElement('span');
+        actions.className = 'layer-row-actions';
+        const index = state.layers.indexOf(layer);
+        const canUp = !layer.isBase && index < state.layers.length - 1;
+        const canDown = !layer.isBase && index > (state.layers[0] && state.layers[0].isBase ? 1 : 0);
+        const buttons = [
+          ['dup', 'i-copy', '复制图层', false],
+          ['up', 'i-arrow-up', '上移一层', !canUp],
+          ['down', 'i-arrow-down', '下移一层', !canDown],
+          ['del', 'i-trash', layer.isBase ? '背景层不可删除' : '删除图层', layer.isBase || state.layers.length <= 1]
+        ];
+        buttons.forEach(([action, icon, title, disabled]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'row-icon';
+          button.dataset.action = action;
+          button.title = title;
+          button.setAttribute('aria-label', title);
+          button.disabled = disabled;
+          button.innerHTML = `<svg class="icon"><use href="#${icon}"/></svg>`;
+          actions.append(button);
+        });
+        row.append(actions);
+
+        els.layerList.appendChild(row);
+      });
+
+      syncControls();
+      syncPositionPanel();
+      syncTextPanel();
+      syncShapePanel();
+      forcePanelSync = false;
+      notifyChange();
+    }
+
+    /* 普通图层可调节相对背景的位置，背景层固定不可移动 */
+    function syncPositionPanel() {
+      const layer = active();
+      const movable = !!(layer && !layer.isBase);
+      els.posGroup.hidden = !movable;
+      if (!movable) return;
+      if (forcePanelSync || document.activeElement !== els.layerX) els.layerX.value = String(layer.offsetX || 0);
+      if (forcePanelSync || document.activeElement !== els.layerY) els.layerY.value = String(layer.offsetY || 0);
+    }
+
+    /* 拖动过程中只刷新位置输入框，避免每次 pointermove 重建整个列表 */
+    function syncPosition() {
+      const layer = active();
+      if (!layer || layer.isBase) return;
+      if (document.activeElement !== els.layerX) els.layerX.value = String(layer.offsetX || 0);
+      if (document.activeElement !== els.layerY) els.layerY.value = String(layer.offsetY || 0);
+    }
+
+    function syncShapePanel() {
+      const layer = active();
+      const hasShape = !!(layer && layer.shape);
+      els.shapeGroup.hidden = !hasShape;
+      if (!hasShape) return;
+
+      const width = layer.canvas.width;
+      const height = layer.canvas.height;
+      const maxRadius = Math.max(0, Math.floor(Math.min(width, height) / 2));
+      const r = cornerRadii(layer.shape.radius, width, height);
+      if (forcePanelSync || document.activeElement !== els.shapeW) els.shapeW.value = String(width);
+      if (forcePanelSync || document.activeElement !== els.shapeH) els.shapeH.value = String(height);
+      if (forcePanelSync || document.activeElement !== els.shapeColor) els.shapeColor.value = layer.shape.color;
+      [['tl', els.shapeTL], ['tr', els.shapeTR], ['bl', els.shapeBL], ['br', els.shapeBR]].forEach(([key, input]) => {
+        input.max = String(maxRadius);
+        if (forcePanelSync || document.activeElement !== input) input.value = String(r[key]);
+      });
+    }
+
+    function bindPanel() {
+      els.layerList.addEventListener('click', (event) => {
+        const row = event.target.closest('.layer-item');
+        if (!row) return;
+        const id = Number(row.dataset.id);
+        const hit = event.target.closest('[data-action]');
+        const action = hit ? hit.dataset.action : '';
+        if (action === 'toggle') {
+          toggle(id);
+          return;
+        }
+        const layer = state.layers.find((item) => item.id === id) || null;
+        if (action === 'dup') {
+          duplicate(layer);
+          return;
+        }
+        if (action === 'up') {
+          move(1, layer);
+          return;
+        }
+        if (action === 'down') {
+          move(-1, layer);
+          return;
+        }
+        if (action === 'del') {
+          remove(layer);
+          return;
+        }
+        select(id);
+      });
+
+      els.layerOpacity.addEventListener('input', () => {
+        const value = Number(els.layerOpacity.value) / 100;
+        const output = els.layerOpacity.closest('.slider-row').querySelector('output');
+        if (output) output.textContent = `${els.layerOpacity.value}%`;
+        D.updateFill(els.layerOpacity);
+        setOpacity(value);
+      });
+
+      /* 松手后提交一次历史，避免拖动过程产生大量记录 */
+      els.layerOpacity.addEventListener('change', () => onCommit());
+    }
+
+    function bindAddMenu() {
+      const wrap = els.layerAdd.closest('.layer-add-wrap');
+      let closeTimer = 0;
+      const close = () => { els.layerMenu.hidden = true; };
+      const open = () => {
+        if (els.layerAdd.disabled) return;
+        window.clearTimeout(closeTimer);
+        els.layerMenu.hidden = false;
+      };
+      /* 鼠标经过加号即展开下拉；延迟收起，便于跨过按钮与菜单间的间隙 */
+      wrap.addEventListener('pointerenter', open);
+      wrap.addEventListener('pointerleave', () => {
+        window.clearTimeout(closeTimer);
+        closeTimer = window.setTimeout(close, 140);
+      });
+      els.layerAdd.addEventListener('click', open);
+      els.addRaster.addEventListener('click', () => { close(); addLayer(); });
+      els.addImage.addEventListener('click', () => { close(); els.layerImageInput.click(); });
+      els.addText.addEventListener('click', () => { close(); addTextLayer(); });
+
+      /* 顶栏新增组：文字、图片、矩形（矩形工具由 paint 模块处理） */
+      els.textBtn.addEventListener('click', () => addTextLayer());
+      els.imageBtn.addEventListener('click', () => els.layerImageInput.click());
+      els.layerImageInput.addEventListener('change', () => {
+        const file = els.layerImageInput.files && els.layerImageInput.files[0];
+        els.layerImageInput.value = '';
+        if (file) addImageLayer(file);
+      });
+      document.addEventListener('pointerdown', (event) => {
+        if (!els.layerMenu.hidden && !event.target.closest('.layer-add-wrap')) close();
+      });
+    }
+
+    function bindPositionPanel() {
+      const apply = () => {
+        const layer = active();
+        if (!layer || layer.isBase) return;
+        const x = Number(els.layerX.value);
+        const y = Number(els.layerY.value);
+        layer.offsetX = Number.isFinite(x) ? Math.round(x) : 0;
+        layer.offsetY = Number.isFinite(y) ? Math.round(y) : 0;
+        els.layerX.value = String(layer.offsetX);
+        els.layerY.value = String(layer.offsetY);
+        renderer.render();
+        onCommit();
+      };
+      els.layerX.addEventListener('change', apply);
+      els.layerY.addEventListener('change', apply);
+    }
+
+    function bindTextPanel() {
+      els.textContent.addEventListener('input', () => {
+        const layer = active();
+        if (layer && layer.type === 'text') updateText(layer.id, { text: els.textContent.value });
+      });
+      els.textContent.addEventListener('change', () => onCommit());
+
+      els.textSize.addEventListener('input', () => {
+        const layer = active();
+        if (!layer || layer.type !== 'text') return;
+        const size = Number(els.textSize.value);
+        D.updateFill(els.textSize);
+        const output = els.textSize.closest('.slider-row').querySelector('output');
+        if (output) output.textContent = String(size);
+        updateText(layer.id, { fontSize: size });
+      });
+      els.textSize.addEventListener('change', () => onCommit());
+
+      els.textColor.addEventListener('input', () => {
+        const layer = active();
+        if (layer && layer.type === 'text') updateText(layer.id, { color: els.textColor.value });
+      });
+      els.textColor.addEventListener('change', () => onCommit());
+    }
+
+    function bindShapePanel() {
+      const readRadius = () => ({
+        tl: Number(els.shapeTL.value),
+        tr: Number(els.shapeTR.value),
+        bl: Number(els.shapeBL.value),
+        br: Number(els.shapeBR.value)
+      });
+
+      /* 四角分别输入，任一变化都按当前四值重绘 */
+      const radius = () => {
+        const layer = active();
+        if (!layer || !layer.shape) return;
+        updateShape(layer.id, { radius: readRadius() });
+        syncShapePanel();
+        onCommit();
+      };
+      [els.shapeTL, els.shapeTR, els.shapeBL, els.shapeBR].forEach((input) => {
+        input.addEventListener('change', radius);
+      });
+
+      const resize = () => {
+        const layer = active();
+        if (!layer || !layer.shape) return;
+        const width = Number(els.shapeW.value);
+        const height = Number(els.shapeH.value);
+        if (!width || !height) return;
+        updateShape(layer.id, { width, height });
+        /* 宽高变化后圆角上限随之改变 */
+        syncShapePanel();
+        onCommit();
+      };
+      els.shapeW.addEventListener('change', resize);
+      els.shapeH.addEventListener('change', resize);
+
+      /* 矩形颜色：在右侧面板修改，取色过程中实时重绘，确认后记入历史 */
+      const paintShapeColor = (commit) => {
+        const layer = active();
+        if (!layer || !layer.shape) return;
+        updateShape(layer.id, { color: els.shapeColor.value });
+        syncShapePanel();
+        if (commit) onCommit();
+      };
+      els.shapeColor.addEventListener('input', () => paintShapeColor(false));
+      els.shapeColor.addEventListener('change', () => paintShapeColor(true));
+    }
+
+    function bind() {
+      bindAddMenu();
+      bindPanel();
+      bindPositionPanel();
+      bindTextPanel();
+      bindShapePanel();
+      syncPanel();
+    }
+
+    return {
+      bind,
+      reset,
+      syncPanel,
+      syncPosition,
+      activeLayer: active,
+      baseLayer,
+      resizeAll,
+      cropAll,
+      cropLayer,
+      isBaseActive,
+      rotateAll,
+      flipAll,
+      rotateLayer,
+      flipLayer,
+      addLayer,
+      duplicate,
+      addRectLayer,
+      updateShape,
+      remove,
+      updateText,
+      onChange
+    };
+  };
+})();
