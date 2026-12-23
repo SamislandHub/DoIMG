@@ -2,7 +2,7 @@
 
 > 本文档描述当前实现结构与关键技术决策，与 [需求文档](requirements.md) 配套。需求变更时同步更新本文档与截图/字段说明，并登记变更记录。
 >
-> 文档版本：v1.93　最后更新：2026-11-23
+> 文档版本：v3.3　最后更新：2026-12-23
 
 ## 1. 技术选型与约束
 
@@ -28,9 +28,13 @@
    ├─ utils.js             clamp / cloneCanvas / downloadBlob
    ├─ state.js             默认值、滤镜预设、状态工厂、滤镜字符串构建
    ├─ dom.js               元素引用、载入态切换、滑杆填充与格式化
+    ├─ layer-model.js       图层数据模型：Layer 基类与 Base/Raster/Image/Text/Shape 子类、createLayer/rehydrateLayer
    ├─ renderer.js          视图缩放渲染、图层合成、渲染事件广播
    ├─ layers.js            图层数据、类型（普通/图片/文字）、面板、增删排序、文字重绘与文档级变换
-   ├─ paint.js             画笔、橡皮擦、矩形、填充颜色
+   ├─ paint.js             软边/喷枪笔刷、橡皮擦、矩形、纯色/渐变填充、像素级油漆桶
+   ├─ vector.js            钢笔（贝塞尔）、椭圆、多边形、直线
+   ├─ shapemenu.js         形状工具：顶栏按钮激活 + 参数条类型切换（矩形/椭圆/多边形/直线）、图标与高亮同步
+    ├─ select.js            选择工具：点击画布按 Alpha 命中并选中任意图层（V 快捷键）
    ├─ move.js              未启用绘制工具时拖动平移当前图层
    ├─ crop.js              裁剪模式、裁剪框拖拽、坐标换算与应用
    ├─ transform.js         旋转与镜像
@@ -38,7 +42,8 @@
    ├─ importer.js          文件选择/拖拽/粘贴导入
    ├─ newdoc.js            新建画布弹窗与创建流程
    ├─ exporter.js          全分辨率导出
-   ├─ controls.js          格式/画质、面板显隐、导出入口
+   ├─ project.js           .doimg 工程导出与导入（多图层保存/恢复）
+   ├─ controls.js          格式/画质、面板显隐、导出入口（图片/工程切换）
    ├─ zoom.js              缩放分级、适配/100%、滚轮光标锚点缩放与空格平移
    ├─ guides.js            标尺刻度、辅助线创建/拖动/删除、显示开关
    ├─ history.js           快照式撤销/重做与按钮可用状态
@@ -46,18 +51,22 @@
    └─ app.js               依赖装配、生命周期与窗口缩放
 ```
 
-脚本加载顺序：`utils → state → dom → renderer → layers → paint → move → crop → transform → tune → importer → newdoc → exporter → controls → zoom → guides → history → shortcuts → app`。
+脚本加载顺序：`utils → state → dom → renderer → layers → paint → vector → shapemenu → move → crop → transform → tune → importer → newdoc → exporter → project → controls → zoom → guides → history → shortcuts → app`（`shapemenu` 依赖 `paint`/`vector` 已就位）。
 
 ## 3. 模块职责
 
 | 模块 | 工厂方法 | 职责 | 依赖 |
 | --- | --- | --- | --- |
 | utils | - | 通用纯函数 | - |
-| state | `createState` / `buildFilter` | 编辑状态、预设与滤镜串 | - |
+| state | `createState` / `buildFilter` / `renderDocument` | 编辑状态、预设与滤镜串、先合成后滤镜的统一渲染流程 | - |
+| layer-model | `createLayer` / `rehydrateLayer` | Layer 基类与 Base/Raster/Image/Text/Shape 子类，图层数据契约 | - |
 | dom | `getElements` / `setLoaded` | DOM 引用与显示状态 | - |
 | renderer | `createRenderer` | 计算缩放、合成图层到展示画布、广播渲染 | dom/state |
 | layers | `createLayers` | 图层模型与类型、背景层约束、面板、增删排序、不透明度、画布尺寸调整、文字重绘、文档级裁剪/旋转/翻转 | dom/state/renderer |
-| paint | `createPaint` | 画笔、橡皮擦、矩形、填充颜色 | dom/state/renderer/layers |
+| paint | `createPaint` | 软边/喷枪笔刷、橡皮擦、矩形、纯色/渐变填充、像素级油漆桶 | dom/state/renderer/layers |
+| vector | `createVector` | 钢笔（贝塞尔）、椭圆、多边形、直线，栅格化为独立图层；覆盖层预览锚点/手柄 | dom/state/renderer/layers |
+| shapemenu | `createShapeMenu` | 形状工具：顶栏单按钮激活/关闭当前形状，参数条类型按钮组切换五种形状并同步两份高亮、图标与禁用（幂等激活） | state/paint/vector |
+| select | `createSelect` | 选择工具：点击画布按图层从顶到底做像素级 Alpha 命中并选中该层（V 快捷键），空白处选中背景；与绘制/矢量工具互斥 | state/els/layers |
 | move | `createMove` | 未启用绘制工具时拖动平移当前图层（背景层除外） | dom/state/renderer/layers |
 | crop | `createCrop` | 裁剪框交互与应用（背景层调 layers.cropAll，其他层调 layers.cropLayer） | state/renderer/layers |
 | transform | `createTransform` | 旋转/镜像下拉菜单与操作（调用 layers） | state/renderer/crop/layers |
@@ -136,8 +145,8 @@
 ### 5.4 裁剪换算（crop.js）
 
 - 裁剪框 `state.cropRect` 存在展示像素坐标下，默认等于当前图层范围：背景层为整张画布；其他图层按 `offsetX/offsetY` 与画布尺寸乘以 `state.scale`，并夹紧到画布内（`layerRect()`）。无图层时回退为内缩 12%。
-- 操作条宽高输入以原图像素显示裁剪框尺寸，`change` 时换算回展示像素、夹紧到剩余空间（最小 24px），左上角保持不动；拖动裁剪框时由 `paintBox()` → `syncSizeInputs()` 实时回填（正在编辑的输入框不覆盖）。
-- 角度输入（`#cropAngle`，-180～180，正值顺时针）：`enter()` 用 `layers.isBaseActive()` 判断，裁剪背景层时把值重置为 0 并禁用输入（`title` 提示“背景裁剪不支持旋转”），只有非背景图层可旋转；`paintBox()` 给 `#cropBox` 设 `transform-origin: 50% 50%` 与 `translate(x, y) rotate(角度)`，旋转的是裁剪框（遮罩）本身，`#canvas` 不再做任何旋转；四角手柄随框旋转、仍可拖动，`onPointerMove()` 将指针位移反向旋转到框坐标系（`lx = dx·cos + dy·sin`、`ly = -dx·sin + dy·cos`），按拖动的角增减宽高，并把「尺寸变化的一半」旋回屏幕作为中心位移，保证被拖动角的对角不动；旋转时整体拖动与缩放都不做画布边界夹紧。应用时角度传给 `cropAll/cropLayer`（`translate(sw/2, sh/2) → rotate(角度) → translate(-(sx+sw/2), -(sy+sh/2))`），即按旋转后的框取内容并对齐转正，框外区域透明；角度非 0 时 `sx/sy` 不夹紧，允许框越过画布边界，输出尺寸上限 8000。
+- 操作条宽高输入以原图像素显示裁剪框尺寸，`change` 时换算回展示像素并夹紧到最小 24px，非旋转态再夹紧到画布剩余空间（旋转态允许越界，上限 8000），左上角保持不动；拖动裁剪框时由 `paintBox()` → `syncSizeInputs()` 实时回填（正在编辑的输入框不覆盖）。
+- 角度输入（`#cropAngle`，-180～180，正值顺时针）：`enter()` 用 `layers.isBaseActive()` 判断，裁剪背景层时把值重置为 0 并禁用输入（`title` 提示“背景裁剪不支持旋转”），只有非背景图层可旋转；`paintBox()` 给 `#cropBox` 设 `transform-origin: 50% 50%` 与 `translate(x, y) rotate(角度)`，旋转的是裁剪框（遮罩）本身，`#canvas` 不再做任何旋转；四角手柄随框旋转、仍可拖动，`onPointerMove()` 将指针位移反向旋转到框坐标系（`lx = dx·cos + dy·sin`、`ly = -dx·sin + dy·cos`），按拖动的角增减宽高，并把「尺寸变化的一半」旋回屏幕作为中心位移，保证被拖动角的对角不动；旋转时整体拖动与缩放都不做画布边界夹紧。应用时角度传给 `cropAll/cropLayer`（`translate(sw/2, sh/2) → rotate(-角度) → translate(-(sx+sw/2), -(sy+sh/2))`）：预览里裁剪框顺时针旋转而内容不动，取框内内容必须用反向旋转才能输出正向画面，框外区域透明，框外区域透明；角度非 0 时 `sx/sy` 不夹紧，允许框越过画布边界，输出尺寸上限 8000。
 - 应用时：`sx = clamp(round(rect.x / scale), 0, w-1)`，宽高同理并夹紧到剩余区域。
 - 裁切范围取决于当前图层：背景层走 `layers.cropAll()`（重建全部图层、改变画布尺寸）；其他图层走 `layers.cropLayer()`（画布尺寸不变，仅清除框外像素）。
 - 裁剪进行中由 `app.js` 的 `syncLayerLock()` 把 `.panel` 设为 `inert` 并禁用 `#textBtn/#imageBtn`、置 `state.layerLocked`，`move.js` 据此禁止拖动图层，保证裁剪目标中途不被新建、修改或切换。
@@ -168,8 +177,8 @@
 `renderer.render()` 流程：
 
 1. 计算 `fit` 与最终 `scale`（见 5.2）。
-2. 设置展示画布背板尺寸与 CSS 尺寸，重设 transform 与滤镜。
-3. 用 `ctx.filter = D.buildFilter(state)` 后调用 `D.drawLayers()`，按从底到顶绘制可见图层，逐层写入 `globalAlpha = opacity`，并按 `offsetX/offsetY × 缩放比` 平移、按 `scaleX/scaleY` 缩放图层画布；图层 `rotation` 非 0 时先平移到「偏移 + 缩放后尺寸中心」，再旋转后绘制。
+2. 设置展示画布背板尺寸与 CSS 尺寸，重设 transform。
+3. 调用 `D.renderDocument(ctx, state, width, height)`：先把可见图层（`globalAlpha = opacity`、偏移/旋转/缩放）合成到离屏画布，再对**合成结果整体**应用 `ctx.filter = D.buildFilter(state)`；`D.drawLayers()` 只负责无滤镜的图层合成。这样亮度 200% 不会先被逐层钳位到 255 再与半透明层混合，预览与导出结果一致。无 `ctx.filter` 的浏览器用 `D.applyFilterFallback()` 做像素级后备。
 
 `D.drawLayers(ctx, state, width, height)` 被预览与导出复用；隐藏或 `opacity <= 0` 的图层跳过。绘制比例以背景层（文档尺寸）为基准：`kx = width / state.work.width`，各图层按 `canvas.width × scaleX × kx` 绘制在 `offset × kx` 处，因此内容尺寸小于文档的文字/图片/矩形图层不会被拉伸。偏移只影响绘制位置，移出画布的内容仍保留在图层内，可再移回；`rotation` 以缩放后图层中心为轴心旋转，不影响偏移；缩放是非破坏性的，只影响绘制与导出。
 4. 更新画布容器尺寸与缩放百分比。
@@ -266,7 +275,7 @@ body
 - `enter()` 显示遮罩与操作条，默认框由 `layerRect()` 取当前图层范围（背景层为整张画布，其他图层按偏移与画布尺寸换算并夹紧）；`exit()` 清理状态、移除 `body.cropping` 并把 `#cropBox` 的旋转随 `paintBox()` 复位。
 - `paintBox()` 除位置尺寸外，还调用 `syncSizeInputs()` 回填宽高，并把四角圆角 × `state.scale` 写成 `border-radius: tl tr br bl`；`paintBox()` 给 `#cropBox` 设置 `translate + rotate`（`transform-origin: 50% 50%`）旋转裁剪框本身，`#canvas` 不再旋转。
 - 指针事件挂在 `window` 上，拖动时按手柄方向夹紧边界。
-- `apply()` 读取四角 `radius` 与 `angle`，按 `layers.isBaseActive()` 分流：背景层调用 `cropAll(sx, sy, sw, sh, radius, angle)`；其他图层调用 `cropLayer(...)`。`cropAll` 在角度为 0 时只把背景层重绘为 `sw×sh`（`drawImage` 框内区域 + `maskCorners`），其他图层的画布与 `offsetX/offsetY` 原样保留，超出新画布的内容由渲染画布边界自然裁掉；角度非 0 时必须让内容绕裁剪框中心旋转（`translate(sw/2, sh/2) → rotate(angle) → translate(-Cx, -Cy)`），此时所有图层按 `sw×sh` 重建以与预览一致。`cropLayer` 在有角度时把当前层输出为框大小并定位到 `(sx, sy)`，角度为 0 时保持原有交集裁剪逻辑。最后均用 `maskCorners()` 做四角圆角遮罩并提交历史。
+- `apply()` 读取四角 `radius` 与 `angle`，按 `layers.isBaseActive()` 分流：背景层调用 `cropAll(sx, sy, sw, sh, radius, angle)`；其他图层调用 `cropLayer(...)`。`cropAll` 在角度为 0 时只把背景层重绘为 `sw×sh`（`drawImage` 框内区域 + `maskCorners`），其他图层的画布与 `offsetX/offsetY` 原样保留，超出新画布的内容由渲染画布边界自然裁掉；角度非 0 时必须让内容绕裁剪框中心旋转（`translate(sw/2, sh/2) → rotate(-angle) → translate(-Cx, -Cy)`，与裁剪框预览方向相反），此时所有图层按 `sw×sh` 重建以与预览一致。`cropLayer` 在有角度时把当前层输出为框大小并定位到 `(sx, sy)`，角度为 0 时保持原有交集裁剪逻辑。最后均用 `maskCorners()` 做四角圆角遮罩并提交历史。
 
 ### 9.5 标尺与辅助线（guides.js）
 
@@ -280,16 +289,23 @@ body
 - 双击删除；显示开关分别控制 `rulerWrap` 与 `guideLayer` 的 `hidden`。
 - 标尺重绘由 `requestAnimationFrame` 合并，监听滚动、窗口缩放与渲染事件。
 
-### 9.7 导出（exporter.js / controls.js）
+### 9.7 导出（exporter.js / project.js / controls.js）
 
 - 入口：顶栏右侧唯一「导出」按钮或 `Ctrl + S`，打开 `#exportModal`（与新建弹窗同一套 `.modal` 样式）。
-- 弹窗内 `#exportFormats` 选择 PNG / JPG / WEBP（默认 PNG）；`syncFormat()` 同步画质区显隐、扩展名 `#exportExt` 与文件名预览 `#exportFileName`。
+- 弹窗顶部 `#exportKind` 切换「图片（合并图层）/ 工程（保留图层）」：图片模式显示 `#exportImageBlock`（格式与画质），工程模式隐藏格式/画质、后缀固定 `.doimg`。`openExport()` 每次打开重置为图片模式。
+- 图片模式：`#exportFormats` 选择 PNG / JPG / WEBP（默认 PNG）；`syncFormat()` 同步画质区显隐、扩展名 `#exportExt` 与文件名预览 `#exportFileName`。确认后新建与 `work` 等大的离屏画布，调用 `D.renderDocument()`（JPG 先铺白底）：先合成全部可见图层，再对整体应用调整/滤镜，与预览完全一致；`toBlob` 输出，JPG / WEBP 写入画质参数。若浏览器返回的实际 MIME 与所选格式不符（例如 WEBP 编码回退为 PNG），按 `blob.type` 修正导出扩展名；文件名 `${name}.${png|jpg|webp}`。
+- 工程模式：`project.serialize()` 收集文档名、尺寸、当前 `adjustments/preset`、每层的全部元数据（名称、类型、显隐、不透明度、位置、旋转、缩放、文字、矩形参数）及 `canvas.toDataURL('image/png')`，另存 `activeLayerIndex` 与 `activeLayerId`，JSON 序列化为 Blob，`D.downloadBlob` 下载 `${name}.doimg`。导入时先严格校验每层的 `png` 必须是 `data:image/` 字符串、首层尺寸与 `width/height` 一致，任一失败即抛错且当前文档不受影响；图层按新会话 ID 创建，选中层按 `activeLayerIndex` 恢复。
 - 文件名输入框 `#exportName` 打开时填入 `state.name` 并全选；输入时实时刷新预览，`Enter` 直接导出。
-- `cleanName()` 去掉用户输入的图片扩展名、替换 `\ / : * ? " < > |` 为 `_` 并清理末尾点/空格；留空时回退到文档名。
+- `cleanName()` 去掉用户输入的图片/工程扩展名、替换 `\ / : * ? " < > |` 为 `_` 并清理末尾点/空格；留空时回退到文档名。
 - 确认导出时把最终名称写回 `state.name`，下次打开弹窗沿用。
-- 确认后新建与 `work` 等大的离屏画布，JPG 先铺白底，再设置 `ctx.filter` 并调用 `D.drawLayers` 合成全部可见图层。
-- `toBlob` 输出，MIME 依次为 `image/png` / `image/jpeg` / `image/webp`，JPG 与 WEBP 写入画质参数；文件名 `${name}.${png|jpg|webp}`。
 - 弹窗支持遮罩、关闭按钮、取消与 `Esc` 关闭。
+
+### 9.8 工程导入（project.js）
+
+- 入口：「新建」菜单「打开工程」`#openProjectBtn` → 隐藏的 `#projectFileInput`（`accept=".doimg,application/json"`）。
+- `importProject(file)`：`file.text()` 解析 JSON，校验 `format === 'doimg'` 与图层数组非空；逐层用 `Image` 解码 `png` dataURL 回 canvas，再调用 `layers.loadStack(parts, name, meta)` 一次性恢复图层栈（首层为背景）与调整参数、滤镜、当前选中层。
+- 恢复后重置视图（适配、清空平移与辅助线）、重建历史起点、刷新调整面板并渲染；解析或解码失败抛出错误，由 `app.js` 用 `alert` 提示且不改变当前文档。
+- 导出与导入共用同一份元数据字段，保证往返一致（已验证透明度、位置、旋转、调整值均保留）。
 
 ### 9.9 旋转参数条（transform.js）
 
@@ -314,9 +330,10 @@ body
 - 平移通过 `state.panX/panY` + `.canvas-wrap` 的 `transform` 实现，`applyPan()` 后调用 `onViewChange` 刷新辅助线与标尺；缩放锚点修正也改为调整 `panX/panY`。
 - 拖拽监听挂在 `window` 上，结束后立即移除；`blur` 时复位空格状态，避免切换窗口后卡在抓手模式。
 
-### 9.8 图层（layers.js）
+### 9.15 图层（layers.js）
 
-- 数据模型：`state.layers` 从底到顶排列，`state.activeLayerId` 指向当前层；`state.work` 始终指向背景层画布，代表文档尺寸，与当前选中图层无关。图层带 `type`：`base`（背景）、`raster`（普通）、`image`（图片）、`text`（文字）。矩形不是独立类型，而是带 `shape = { radius: {tl,tr,br,bl}, color }` 参数的普通图层（`type: 'raster'`），仅创建方式与画布尺寸（等于矩形大小）不同，其余增删、移动、绘制、透明度等行为与空白图层完全一致。
+- 数据模型：`state.layers` 从底到顶排列，`state.activeLayerId` 指向当前层；`state.work` 始终指向背景层画布，代表文档尺寸，与当前选中图层无关。图层统一由 `js/layer-model.js` 的 `Layer` 基类派生：`BaseLayer`（背景、`type: 'base'`）、`RasterLayer`（普通栅格）、`ImageLayer`（图片）、`TextLayer`（文字）、`ShapeLayer`（矩形）。基类持有所有图层共享字段（id/name/canvas/visible/opacity/isBase/type/offsetX/offsetY/rotation/scaleX/scaleY/shape），子类按用途扩展文字样式或矩形几何；`type` 只是持久化/兼容用的类型标识。`D.createLayer()` 是唯一创建入口；历史快照只拷贝自有数据字段，撤销时由 `D.rehydrateLayer()` 恢复原型。图层被像素操作破坏语义后即 `rasterizeLayer()` 转回 `RasterLayer`（如文字绘制后、矩形裁剪后）。ID 由模块内计数器单调递增，`reset()` 与工程导入都不回退，避免撤销/导入后重复 ID；工程导入按 `activeLayerIndex` 恢复选中层。
+- 选择工具：`select.js` 提供 `hitTest(clientX, clientY)`，把屏幕坐标换算为文档坐标后对可见非背景图层从上到下做反向变换（偏移/旋转/缩放）并读取该像素 Alpha（按 canvas 对象缓存 ImageData），命中即 `layers.select(id)`；空白区域回退到背景层。顶栏 `#selectBtn` 或 `V` 切换，激活时停止画笔/矢量工具并关闭旋转参数条；`move.js` 在 `down()` 中先调用命中测试，因此点击选中后可直接拖动该层，点控制框手柄则跳过命中以免影响缩放/旋转。关键约束：`.layer-box` 默认 `pointer-events: auto` 且覆盖整个当前图层（背景层即整张画布），必须在 `body.selecting` 时设为 `none`（手柄仍保留 `auto`），否则点击永远落在控制框上、只能选到背景层。非背景层不可见的透明像素会“穿透”选中下方图层。
 - 背景层：`reset()` 生成 `isBase: true` 的最底层；该层不可删除、不可上移/下移，其他图层也不能移动到它下方。背景层画布即文档尺寸，只有背景层与空白/普通图层的画布与文档同尺寸，内容型图层按自身内容尺寸存储。
 - 文档尺寸恒定：由 `state.work`（背景层画布）决定；切换选中图层、增删内容层都不会改变缩放、标尺与裁剪范围。文档级裁剪/旋转/翻转/调整画布会把各图层（含偏移）先烘焙为文档尺寸再统一变换。
 - 面板：标题行「图层」紧接数量 `#layerCount`，唯一的加号新建按钮包在 `.layer-add-wrap` 中并通过 `.layer-head .layer-add-wrap { margin-left: auto }` 推到标题行最右侧（右对齐），下拉菜单 `.layer-menu` 用 `right: 0` 与加号右对齐；`.layer-list` 反向渲染（顶层在上），行内包含眼睛按钮、缩略图、名称、类型标签与行末 `.layer-row-actions`（复制/上移/下移/删除 `.row-icon`，带 `data-action`，悬停或选中行时淡入显示，背景行按规则禁用）；行内点击通过 `#layerList` 事件委托分发：`dup/up/down/del` 作用于该行图层且不改变当前选中层，其余点击为选中。`syncPanel()` 重建列表并刷新不透明度滑杆，末尾调用 `syncControls()`、`syncPositionPanel()`、`syncTextPanel()`、`syncShapePanel()` 与 `notifyChange()`；检测到当前图层 ID 变化时置 `forcePanelSync` 标志，各 `sync*Panel` 据此跳过“正在编辑不覆盖”的焦点判断并强制回填新图层数值（画布 `pointerdown` 会 `preventDefault`，旧输入框会保持聚焦，否则新图层的属性会显示成旧值），同步完成后复位。列表下方用 `.layer-divider`（1px `var(--line)`）分割，线以下依次是 `#layerOpacity`、`#posGroup`（非背景图层的位置 X/Y）与当前图层的专属设置（`#textGroup`/`#shapeGroup`）；画笔等工具的笔触/颜色改由顶栏按钮悬停下拉设置，面板不再有「画笔设置」分组。标题行的 `.layer-add-wrap` 显式 `opacity: 1`，避免继承 `.group-title > span` 的透明度而形成层叠上下文、导致下拉菜单被下方图层列表盖住。
@@ -335,7 +352,7 @@ body
 
 - 快照内容：图层元数据（含画布引用）、当前图层 id、调整值与滤镜预设；图层画布在每次操作时整体替换、从不原地修改，因此快照无需克隆像素。画笔、橡皮擦、填充与图层移动遵循同一约定：先 `D.cloneCanvas` 得到新画布再绘制/位移，松手时提交；文字编辑与移动由 `renderText()` 生成新画布。
 - `commit()` 在每次编辑完成后调用（图层增删排序、可见性、不透明度松手、裁剪应用、旋转/翻转、滤镜与调整松手、文字编辑、画笔/橡皮擦/填充、图层移动、重置）；与当前快照相同则跳过，超过 40 条时丢弃最旧记录。
-- `undo()` / `redo()` 移动游标并 `apply()`：恢复 `state.layers`、`activeLayerId`、`state.work`、调整与滤镜，再调用 `layers.syncPanel()`、`tune.sync()` 与 `renderer.render()` 刷新界面；若处于裁剪模式会先退出。
+- `undo()` / `redo()` 移动游标并 `apply()`：用 `D.rehydrateLayer()` 从数据快照恢复图层原型与 `state.layers`，再恢复 `activeLayerId`、`state.work`、调整与滤镜，调用 `layers.syncPanel()`、`tune.sync()` 与 `renderer.render()` 刷新界面；若处于裁剪模式会先退出。
 - `reset()` 在新建或导入后重建历史起点；`syncButtons()` 根据游标位置置灰顶栏「上一步 / 下一步」。
 - 快捷键在 `shortcuts.js` 中处理：`Ctrl + Z` 撤销，`Ctrl + Shift + Z` 或 `Ctrl + Y` 重做；输入框聚焦或裁剪模式下不触发。
 
@@ -389,6 +406,23 @@ body
 
 | 日期 | 版本 | 变更内容 |
 | --- | --- | --- |
+| 2026-12-23 | v3.3 | 参数条收紧：移除 `index.html` 的 `#penCancel` 及 `dom.js`/`vector.js` 引用，`paint.js` 的 `#toolCancel` 改走 `cancelBrush()` 成为唯一取消入口；新增 `#brushModeGroup` 包住 `#brushTypes` 与 `#penControls`（`paint.syncActions` 控制其 `hidden`），CSS 加竖线分隔、缩减 gap/内边距/线宽滑块至 108px、提示缩为「Enter 结束」并带 title 完整说明，`.tool-actions` 改为 `max-width: calc(100% - 8px)`，确保窄宽度下类型条与参数成组不割裂。宽屏 1400px 实测单行 643px、高 28px；静态资源版本升至 `v=3.3`，12 项交互断言全过、零 JS 异常。 |
+| 2026-12-23 | v3.2 | 钢笔从 `shapemenu` 的 `SHAPES` 与两份 `#shapeTypes*` 移除，归入 `paint` 画笔参数条：`#brushTypes`（画笔/钢笔）+ `#penControls`（`#penFill/#penStroke/#penWidth/#penFilled/#penStroked/#penCancel`）；`paint.js` 注入 `getVector()`，用 `penActive()` 统一控制 `#brushBtn` 高亮、`body.painting`、`#toolActions` 显隐，并负责 `#brushBtn` 点击与类型切换；`vector.js` 在 `tool==='pen'` 时隐藏 `#vectorActions`，通过 `paramInputs()/syncParamInputs()` 让钢笔与形状共用填充/描边/线宽/勾选参数并双向同步；`app.js` 中 vector 的 `onToolChange` 追加 `paintRef.syncTools()`；CSS `.tool-actions` 改为允许换行并扩展 `.vec-check/.vec-tip` 到 `.pen-controls`。同步 FR-10.21/10.27、验收 38，静态资源版本升至 `v=3.2`，26 项 Edge 无头交互回归通过、零 JS 异常。 |
+| 2026-12-23 | v3.1 | `js/ai-api.js` 新增 `nextLayerId()`：为 `text` / `addImage` / `setPixels` 创建的图层分配唯一 id，修复多文字层偏移互相覆盖；静态资源版本升至 `v=3.1` |
+| 2026-12-23 | v3.0 | `js/engine.js` 的 `clipToSelection` 重写：`inside = 本次绘制 ∩ 选区遮罩`、`outside = before − 选区遮罩`，写回时先 `source-over` 画 outside 再用 `lighter` 叠加 inside（两份都已按遮罩预乘，相加即线性插值；原 `source-over` 合并得到 `m+(1-m)²`，羽化带内 alpha 不足 1，会留下一圈半透明暗环）；原先清空后只画 outside，选区内的新绘制被丢弃。`js/ai-api.js` 新增 `setPixels({ width, height, data })`，`data` 支持 RGBA 字节数组或 base64，直接 `putImageData` 成图层。静态资源版本升至 `v=3.0`，选区回归（选区内生效 / 选区外不变 / 羽化带 alpha=255 / 无选区正常）与全流程出图验证通过。 |
+| 2026-12-23 | v2.8 | 引入 `js/engine.js` 统一绘图引擎：`selectionMask/layerSelectionMask/clipToSelection/enforceSelection` 让所有绘制工具通过 `commit()` 自动受选区约束（绘制前 canvas 由历史快照提供，恢复选区外像素而不侵入各工具）；`composeLayer` 缓存蒙版合成；`flattenLayerOrder` 处理图层组可见性与不透明度；`stampBrush/strokePoints/smoothPoints/symmetryVariants` 提供纹理笔刷与对称；`D.drawLayers` 支持混合模式、蒙版与组，预览与导出复用。新增 `selection.js`、`extratools.js`、`pro-features.js`、`ai-api.js`；图层模型与 `.doimg` v2 增加 blend/mask/maskPng/groupId/isGroup/locked/vector；`history.js` 增加 `jump/info/describe/subscribe`；`vector.js` 提交时保存可编辑路径。静态资源版本升至 `v=2.8`，全功能无头回归通过。 |
+| 2026-12-23 | v2.7 | `js/app.js` 双击逻辑从「仅文字层」扩展为全图层：拆分 `textLayerByBounds()` 包围盒兜底与 `layerAtDouble()`（先 `selectRef.hitTest()` 像素命中，顶层为背景或笔画间隙时才走文字包围盒，否则返回命中层/背景层）；双击命中后 `selectRef.setTool(true)` 自动切回选择工具、`layers.select(hit.id)` 切换选中，仅 `type === 'text'` 时展开面板并聚焦 `#textContent`。仍沿用 `#canvasWrap` 400ms 双 `pointerdown` 判定以绕过 `#layerBox` 覆盖与 `preventDefault` 抑制兼容事件；静态资源版本号升至 `v=2.7`。真实命中路径回归通过。 |
+| 2026-12-23 | v2.6 | `js/move.js` 的 `down()` 去掉 `select.isActive()` 限制：非绘制工具、非裁剪/锁定时，画布按下（`fromBox=false`）统一调用 `select.hitTest()` 命中并 `layers.select()` 选中指针下图层，随后拖动新激活层；命中背景层时 `canMove()` 为 false，不会误移其他层。控制框内 `fromBox=true` 保持拖动当前层，手柄缩放/旋转逻辑不变。静态资源版本同步 `v=2.6`。真实命中路径回归通过。 |
+| 2026-12-23 | v2.5 | 在 `js/app.js` 的 `init()` 中为 `#canvasWrap` 增加双击文字直达编辑：400ms 内同点两次 `pointerdown` 判定双击（绕过 `#layerBox` 兄弟节点不冒泡 `dblclick` 及 `move.down` 的 `preventDefault` 抑制兼容事件），排除 `[data-handle]`、绘制工具、裁剪与锁定态；`textLayerAt()` 先做像素 Alpha 命中，落在笔画间隙且顶层为背景时按文字层包围盒（含旋转/缩放反算）兜底；命中后 `layers.select()`、展开图层面板、聚焦全选 `#textContent`。静态资源版本号同步至 `v=2.5` 避免预览缓存。真实命中路径无头回归通过。 |
+| 2026-11-25 | v2.4 | 新增选择工具（`js/select.js`、顶栏 `#selectBtn`、`V` 快捷键）：按图层从上到下做像素级 Alpha 命中，点击选中任意图层、空白处选中背景，与画笔/矢量工具互斥，选中后可直接拖动；补出 `layers.select()` 导出。54 项无头浏览器回归全部通过。 |
+| 2026-11-25 | v2.3 | 图层数据模型重构为 `js/layer-model.js` 中的 `Layer` 基类与 `Base/Raster/Image/Text/Shape` 子类，`D.createLayer()` 统一创建、`D.rehydrateLayer()` 恢复历史快照原型；图层 ID 改为全局单调递增，工程导入按 `activeLayerIndex` 恢复选中层。修复：滤镜改为先合成再整体应用（预览/导出共用 `D.renderDocument()`，旧浏览器像素后备）；钢笔拖手柄状态与连线颜色；油漆桶 Alpha 匹配/锁定透明度/越界栅格化；适配窗口居中、缩小下限、按钮空格与 R/G/Ctrl+S 快捷键边界；新建/导入后停止画笔；工程损坏校验与 WebP 扩展名回退；裁剪旋转方向与宽高夹紧；缩放上限钳位。全部 52 项无头浏览器回归通过。 |
+| 2026-11-24 | v2.2 | 顶栏填充按钮合并：`index.html` 删除 `#bucketBtn`，仅留 `#fillBtn`（图标 `#i-fill`）；参数条 `#toolActions` 增 `#fillTypes`（`.shape-type` + `data-fill-type=layer/bucket`），新图标 `#i-fill-layer` 表示整层。`dom.js` 以 `fillTypes` 替换 `bucketBtn`。`paint.js` 新增 `fillType` 状态，`syncActions` 中填充类型条/容差按 `tool==='fill'` 与 `fillType` 控制显隐，`syncTools` 同步类型高亮并移除 `bucketBtn` 引用，`down()` 按 `fillType` 分派 `fill()`/`bucketFill()`，类型点击绑定只改状态并 `syncTools()`（不 toggle 工具）。关键坑：`shapemenu.js` 用 `.shape-type` 全局选择/委托，会误伤新增的填充类型按钮——选择器限定 `#shapeTypesPaint/.shape-type, #shapeTypesVector .shape-type`、委托限定 `.shape-type[data-shape]`。经 HTTP 同源无头验证：单填充按钮、类型切换高亮/容差、油漆桶填色、整层径向渐变、切画笔取消高亮，形状回归全部通过 |
+| 2026-11-24 | v2.1 | 修正形状类型条显示时机：`shapemenu.syncTypeButtons()` 依据 `activeShape()` 控制 `#shapeTypesPaint`/`#shapeTypesVector` 的 `hidden`——仅当对应模块的形状工具激活时显示该组（rect→paint 组，椭圆/多边形/直线/钢笔→vector 组），非形状工具时两组都隐藏；`dom.js` 新增两个类型条的 DOM 引用；同步 FR-10.27 与验收 38。回归验证形状绘制与油漆桶渐变未受影响 |
+| 2026-11-24 | v2.0 | 形状交互重构为「顶栏单按钮 + 参数条类型选择」：`index.html` 删除 `#shapeMenu` 下拉与 caret，顶栏只留 `#shapeMainBtn`（点击 toggle 当前形状）；`#toolActions` 与 `#vectorActions` 各加一份 `.shape-type` 类型按钮组（data-shape=rect/ellipse/polygon/line/pen），由 `shapemenu.js` 用 document 事件委托统一处理点击、`syncTypeButtons()` 同步两份 active/disabled、`activeShape()` 决定主按钮高亮与图标；paint 的 `syncActions` 让 rect 模式也显示参数条（便于切换类型且显示颜色），vector 的 `syncTools` 去掉对已移除 penBtn 等的引用；`dom.js` 移除 rectBtn/shapeMenu/penBtn 等失效引用；油漆桶复用 `#fillModes` 增加纯色/线性/径向填充类型，`bucketFill` 引入 `fillColorAt(x,y)` 按像素坐标在 color/color2 间插值（径向按到中心距离、线性按 x+y 归一化），终点色控件随渐变显示。经 HTTP 同源无头验证：五种形状切换/图标/双份高亮、画笔取消高亮、绘制生成图层、油漆桶径向中心黑边缘白均通过；更新 README/requirements（FR-10.26~10.29、验收 38/39）/design |
+| 2026-11-24 | v1.99 | 新增 `js/shapemenu.js`：把矩形/椭圆/多边形/直线/钢笔收进顶栏「矩形」主按钮下拉，`SHAPES` 映射各形状的所属模块（paint/vector）、图标与标题；主按钮图标随选中形状切换，展开/收起支持悬停/点击/菜单外/Esc；`syncMain()` 以 `activeShape()`（实际激活的形状工具）为准设置高亮，切到非形状工具自动取消；`selectShape()`/`onMainClick()` 改用幂等激活（先判 `currentTool()` 再 `setTool`），消除 setTool 的 toggle 抵消；`refresh()` 由 paint/vector 的 `onToolChange` 回调驱动；移除 `paint.js`/`vector.js` 中这 5 个按钮的重复 click 绑定，由下拉统一入口；`index.html`/`dom.js`/`app.js`/`layout.css` 同步新增元素与样式；更新目录、加载顺序、模块表、需求对应条目 |
+| 2026-11-24 | v1.98 | 新增 `js/vector.js`（钢笔贝塞尔 + 椭圆/多边形/直线）：覆盖层 canvas 实时绘制锚点/手柄/预览，路径与形状栅格化到覆盖整文档的新 raster 图层，经 `layers.addDrawnLayer` 插入，零新图层类型；`paint.js` 重写为径向渐变笔尖（硬边/柔边/喷枪 + 硬度 + 压感 + 插值盖章），填充扩展线性/径向渐变，新增扫描线 flood fill 油漆桶（容差 + lockAlpha → source-atop/像素改写）；文字 `renderText` 支持 fontFamily/bold/italic/textAlign/stroke/shadow，工程序列化同步扩展；参数条新增笔刷预设、填充模式、容差、锁定透明度控件。经 UI 事件实测用工具画出 25 图层灰太狼（assets/wolf-by-tools.png） |
+| 2026-11-24 | v1.96 | 新增 `js/project.js` 工程模块：`serialize()` 收集各层画布 dataURL + 元数据，`exportProject()` 下载 `.doimg`（JSON Blob），`importProject()` 解码 dataURL 并调用 `layers.loadStack` 按元数据恢复（含调整/滤镜/选中层/几何参数）；导出弹窗 `#exportKind` 图片/工程切换、`#exportImageBlock` 显隐、`cleanName` 支持 doimg；新建菜单 `#openProjectBtn` + `#projectFileInput`；`layers.loadStack` 扩展恢复元数据；新增 9.8、扩展 9.7，原图层章节 9.8→9.15 |
+| 2026-11-24 | v1.95 | 「图片图层」支持多选批量导入：`#layerImageInput` 加 `multiple`；`layers.insert(layer, commit)` 增加可选提交参数，`addImageLayer(file, commit)` 返回 Promise，`addImageLayers(files)` 顺序插入并最后统一提交一条历史 |
 | 2026-11-23 | v1.93 | 绘制工具激活时控制框不再隐藏：删除 `body.painting .layer-box { display:none }`，改为 `pointer-events:none` + 手柄 `pointer-events:auto`；`move.js` 新增 `canHandle()`（不排除 `.painting`），`startResize`/`startRotate` 改用它；更新 9.14 |
 | 2026-11-23 | v1.92 | 旋转参数条去掉角度滑杆：删除 `#rotateAngle/#rotateAngleVal`、`syncAngle()`、`rotateByAngle()`、`layers.rotateBy/rotateLayerBy` 及 `dom.js` 引用，参数条只保留左转/右转/水平/垂直/关闭；`setOpen()` 不再处理滑杆禁用；更新 7、9.9 |
 | 2026-11-23 | v1.91 | 图层旋转改为控制框直接拖拽：`#layerBox` 新增 `.lb-rotate`（`data-handle="rotate"`），`move.js` 新增 `startRotate/onRotate/endRotate`（atan2 极角差、±180° 补正、Shift 吸附 15°、实时预览、松手记历史）；删除 `#layerRotateGroup`/`#layerAngle`、`syncRotatePanel()`、`bindRotatePanel()` 及 `dom.js` 引用，`layer.rotation` 保留为内部几何参数；更新 7、9.13、9.14 |
