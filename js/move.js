@@ -2,7 +2,7 @@
 (function () {
   const D = (window.Doimage = window.Doimage || {});
 
-  D.createMove = ({ els, state, renderer, layers, onCommit = () => {} }) => {
+  D.createMove = ({ els, state, renderer, layers, select = null, onCommit = () => {} }) => {
     let drag = null;
     let resize = null;
     let spin = null;
@@ -22,14 +22,14 @@
     /* 背景层决定画布尺寸，不允许移动；绘制工具激活时框内拖动让位给绘制 */
     function canMove() {
       const layer = activeLayer();
-      return !!(layer && !layer.isBase && state.work && !state.cropMode && !state.layerLocked
-        && !document.body.classList.contains('painting'));
+      return !!(layer && !layer.isBase && !layer.locked && state.work && !state.cropMode && !state.layerLocked
+        && !['painting', 'selecting-region', 'eyedropper-active', 'smudging'].some((c) => document.body.classList.contains(c)));
     }
 
     /* 手柄操作不受绘制工具影响：绘制中仍可缩放/旋转当前图层 */
     function canHandle() {
       const layer = activeLayer();
-      return !!(layer && !layer.isBase && state.work && !state.cropMode && !state.layerLocked);
+      return !!(layer && !layer.isBase && !layer.locked && state.work && !state.cropMode && !state.layerLocked);
     }
 
     /* 图层控制框即图层画布范围（文字层画布已贴合文字内容） */
@@ -66,10 +66,18 @@
       updateBox();
     }
 
-    function down(event) {
-      if (drag || event.button !== 0 || !canMove()) return;
+    function down(event, fromBox = false) {
+      if (drag || event.button !== 0) return;
       if (document.body.classList.contains('pan-ready')
         || document.body.classList.contains('panning')) return;
+      /* 非绘制工具时按指针位置命中并选中图层，实现“点哪拖哪”；
+         控制框内拖动（fromBox）不重选，避免打断当前层移动，手柄缩放/旋转也不受影响 */
+      if (!fromBox && select && !state.cropMode && !state.layerLocked
+        && !['painting', 'selecting-region', 'eyedropper-active', 'smudging'].some((c) => document.body.classList.contains(c))) {
+        const hit = select.hitTest(event.clientX, event.clientY);
+        if (hit && hit.id !== state.activeLayerId) layers.select(hit.id);
+      }
+      if (!canMove()) return;
       event.preventDefault();
       const layer = activeLayer();
       drag = {
@@ -173,6 +181,13 @@
         height = Math.max(MIN_SIZE, baseH + dirY * ly);
       }
 
+      const layer = resize.layer;
+      layer.scaleX = D.clamp(width / canvasW, MIN_SCALE, MAX_SCALE);
+      layer.scaleY = D.clamp(height / canvasH, MIN_SCALE, MAX_SCALE);
+      /* 触到缩放上下限时用钳位后的真实尺寸反算中心，避免控制框跳位 */
+      width = canvasW * layer.scaleX;
+      height = canvasH * layer.scaleY;
+
       /* 固定对侧边/角，按图层自身方向计算新中心 */
       const fixedLocalX = -dirX * baseW / 2;
       const fixedLocalY = -dirY * baseH / 2;
@@ -181,9 +196,6 @@
       const centerX = fixedX + dirX * width / 2 * cos - dirY * height / 2 * sin;
       const centerY = fixedY + dirX * width / 2 * sin + dirY * height / 2 * cos;
 
-      const layer = resize.layer;
-      layer.scaleX = D.clamp(width / canvasW, MIN_SCALE, MAX_SCALE);
-      layer.scaleY = D.clamp(height / canvasH, MIN_SCALE, MAX_SCALE);
       layer.offsetX = Math.round(centerX - width / 2);
       layer.offsetY = Math.round(centerY - height / 2);
       renderer.render();
@@ -266,7 +278,7 @@
           else startResize(event, handle.dataset.handle);
           return;
         }
-        down(event);
+        down(event, true);
       });
       layers.onChange(sync);
       renderer.subscribe(updateBox);

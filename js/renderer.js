@@ -53,9 +53,8 @@
       ctx.imageSmoothingEnabled = state.scale < 2;
       ctx.imageSmoothingQuality = 'high';
       ctx.clearRect(0, 0, width, height);
-      ctx.filter = D.buildFilter(state);
-      if (state.layers.length) D.drawLayers(ctx, state, width, height);
-      else ctx.drawImage(state.work, 0, 0, width, height);
+      /* 先合成所有图层，再对合成结果整体应用调整/滤镜 */
+      D.renderDocument(ctx, state, width, height);
 
       els.canvasWrap.style.width = `${width}px`;
       els.canvasWrap.style.height = `${height}px`;

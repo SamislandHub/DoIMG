@@ -3,12 +3,14 @@
   const D = (window.Doimage = window.Doimage || {});
   const EXT = { png: 'png', jpeg: 'jpg', webp: 'webp' };
 
-  D.createControls = ({ els, state, exporter }) => {
+  D.createControls = ({ els, state, exporter, project }) => {
     /* ---------- 导出弹窗 ---------- */
-    /* 清理文件名：去掉图片扩展名、非法字符与末尾的点/空格 */
+    let exportKind = 'image';
+
+    /* 清理文件名：去掉图片/工程扩展名、非法字符与末尾的点/空格 */
     function cleanName(value) {
       return String(value || '')
-        .replace(/\.(png|jpe?g|webp)$/i, '')
+        .replace(/\.(png|jpe?g|webp|doimg)$/i, '')
         .replace(/[\\/:*?"<>|]/g, '_')
         .replace(/[. ]+$/g, '')
         .trim();
@@ -18,13 +20,22 @@
       return cleanName(els.exportName.value) || cleanName(state.name) || 'image';
     }
 
+    function currentExt() {
+      return exportKind === 'project' ? 'doimg' : EXT[state.format];
+    }
+
     function syncFormat() {
+      els.exportKind.querySelectorAll('.seg').forEach((seg) => {
+        seg.classList.toggle('active', seg.dataset.kind === exportKind);
+      });
+      const isProject = exportKind === 'project';
+      els.exportImageBlock.hidden = isProject;
       els.exportFormats.querySelectorAll('.seg').forEach((seg) => {
         seg.classList.toggle('active', seg.dataset.format === state.format);
       });
-      els.exportQualityBlock.hidden = state.format === 'png';
-      els.exportExt.textContent = `.${EXT[state.format]}`;
-      els.exportFileName.textContent = `${outputBase()}.${EXT[state.format]}`;
+      els.exportQualityBlock.hidden = isProject || state.format === 'png';
+      els.exportExt.textContent = `.${currentExt()}`;
+      els.exportFileName.textContent = `${outputBase()}.${currentExt()}`;
     }
 
     function syncQuality() {
@@ -36,12 +47,17 @@
 
     function openExport() {
       if (!state.work) return;
-      els.exportName.value = state.name;
-      syncFormat();
-      syncQuality();
-      els.exportModal.hidden = false;
+      const reopened = !els.exportModal.hidden;
+      if (!reopened) {
+        exportKind = 'image';
+        els.exportName.value = state.name;
+        syncFormat();
+        syncQuality();
+        els.exportModal.hidden = false;
+      }
       els.exportName.focus();
-      els.exportName.select();
+      /* 已打开时只聚焦：不覆盖用户输入的文件名，也不重新全选 */
+      if (!reopened) els.exportName.select();
     }
 
     function closeExport() {
@@ -51,7 +67,8 @@
     function confirmExport() {
       const name = outputBase();
       state.name = name;
-      exporter.exportImage(name);
+      if (exportKind === 'project') project.exportProject(name);
+      else exporter.exportImage(name);
       closeExport();
     }
 
@@ -60,6 +77,12 @@
       els.exportConfirm.addEventListener('click', confirmExport);
       els.exportModal.addEventListener('click', (event) => {
         if (event.target.closest('[data-close]')) closeExport();
+      });
+      els.exportKind.addEventListener('click', (event) => {
+        const seg = event.target.closest('.seg');
+        if (!seg) return;
+        exportKind = seg.dataset.kind;
+        syncFormat();
       });
       els.exportFormats.addEventListener('click', (event) => {
         const seg = event.target.closest('.seg');
@@ -99,17 +122,21 @@
 
     /* ---------- 面板标签页 ---------- */
     function bindPanelTabs() {
+      const names = ['layers', 'canvas', 'history'];
       function activate(name) {
-        const isLayers = name === 'layers';
-        els.tabLayers.classList.toggle('active', isLayers);
-        els.tabCanvas.classList.toggle('active', !isLayers);
-        els.tabLayers.setAttribute('aria-selected', String(isLayers));
-        els.tabCanvas.setAttribute('aria-selected', String(!isLayers));
-        els.paneLayers.hidden = !isLayers;
-        els.paneCanvas.hidden = isLayers;
+        names.forEach((n) => {
+          const on = n === name;
+          const key = n[0].toUpperCase() + n.slice(1);
+          const tab = els[`tab${key}`];
+          const pane = els[`pane${key}`];
+          if (tab) { tab.classList.toggle('active', on); tab.setAttribute('aria-selected', String(on)); }
+          if (pane) pane.hidden = !on;
+        });
       }
-      els.tabLayers.addEventListener('click', () => activate('layers'));
-      els.tabCanvas.addEventListener('click', () => activate('canvas'));
+      names.forEach((n) => {
+        const tab = els[`tab${n[0].toUpperCase() + n.slice(1)}`];
+        if (tab) tab.addEventListener('click', () => activate(n));
+      });
     }
 
     function bind() {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,15 +7,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@300;400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=1.93">
-<link rel="stylesheet" href="css/layout.css?v=1.93">
-<link rel="stylesheet" href="css/components.css?v=1.93">
-<link rel="stylesheet" href="css/responsive.css?v=1.93">
+<link rel="stylesheet" href="css/base.css?v=3.3">
+<link rel="stylesheet" href="css/layout.css?v=3.3">
+<link rel="stylesheet" href="css/components.css?v=3.3">
+<link rel="stylesheet" href="css/responsive.css?v=3.3">
 </head>
 <body class="panel-hidden">
 
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"></path><path d="m7 9 5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 3l14 9-6.4 1.2L9.6 20z"></path><path d="m12.6 13.2 6.1 6.1"></path></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"></path><path d="m7 11 5 5 5-5"></path><path d="M4 20h16"></path></symbol>
   <symbol id="i-rotate-left" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"></path><path d="M3 3v5h5"></path></symbol>
   <symbol id="i-rotate-right" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"></path><path d="M21 3v5h-5"></path></symbol>
@@ -46,7 +47,16 @@
   <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></symbol>
   <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"></rect></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="m12 3 3.5 7.5L23 12l-7.5 1.5L12 21l-3.5-7.5L1 12l7.5-1.5z"></path><circle cx="12" cy="12" r="1.6"></circle></symbol>
+  <symbol id="i-ellipse" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="6"></ellipse></symbol>
+  <symbol id="i-polygon" viewBox="0 0 24 24"><path d="m12 3 9 7-3.5 11h-11L3 10z"></path></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 20 20 4"></path><circle cx="4" cy="20" r="1.8"></circle><circle cx="20" cy="4" r="1.8"></circle></symbol>
   <symbol id="i-fill" viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2a2 2 0 0 0 2.8 0z"></path><path d="m5 2 5 5"></path><path d="M2 13h15"></path><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 0 1.6 2 2.4 2 4Z"></path></symbol>
+  <symbol id="i-fill-layer" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 12h18M12 3v18"></path></symbol>
+  <symbol id="i-marquee" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1" stroke-dasharray="3 2"></rect></symbol>
+  <symbol id="i-eyedropper" viewBox="0 0 24 24"><path d="m19 4 1.6 1.6a1.5 1.5 0 0 1 0 2.1l-1.7 1.7-2.1-2.1 1.7-1.7a1.5 1.5 0 0 1 2.1 0z"></path><path d="M16.8 7.3 7.5 16.6 5 20l3.4-2.5 9.3-9.3"></path></symbol>
+  <symbol id="i-smudge" viewBox="0 0 24 24"><path d="M4 18c3-1 4-4 7-4s3 3 6 2 3-4 3-4"></path><circle cx="8" cy="7" r="2"></circle><path d="M14 4h6"></path></symbol>
+  <symbol id="i-symmetry" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"></path><path d="M4 7h5l3 5-3 5H4z"></path><path d="M20 7h-5l-3 5 3 5h5z"></path></symbol>
 </svg>
 
 <header class="topbar">
@@ -63,6 +73,9 @@
           </button>
           <button class="tool-menu-item" id="openBtn" type="button" title="打开图片 (Ctrl+O)">
             <svg class="icon"><use href="#i-upload"></use></svg>打开图片
+          </button>
+          <button class="tool-menu-item" id="openProjectBtn" type="button" title="打开 .doimg 工程文件，恢复全部图层">
+            <svg class="icon"><use href="#i-new"></use></svg>打开工程
           </button>
         </div>
       </div>
@@ -85,24 +98,43 @@
       <button class="btn btn-icon edit-tool" id="imageBtn" type="button" title="新建图片" aria-label="新建图片">
         <svg class="icon"><use href="#i-image"></use></svg>
       </button>
-      <button class="btn btn-icon edit-tool" id="rectBtn" type="button" title="矩形（拖拽绘制，用当前颜色填充）" aria-label="矩形">
-        <svg class="icon"><use href="#i-rect"></use></svg>
+    </div>
+    <div class="tool-group">
+      <button class="btn btn-icon shape-main edit-tool" id="shapeMainBtn" type="button" title="形状工具：矩形（类型在下方选择）" aria-label="形状工具">
+        <svg class="icon"><use href="#i-rect" id="shapeMainIcon"></use></svg>
       </button>
     </div>
     <div class="tool-group">
+      <button class="btn btn-icon edit-tool" id="selectRegionBtn" type="button" title="选区：矩形/椭圆/套索/魔棒 (M)" aria-label="选区" aria-pressed="false">
+        <svg class="icon"><use href="#i-marquee"></use></svg>
+      </button>
+      <button class="btn btn-icon edit-tool" id="eyedropperBtn" type="button" title="吸管取色 (I)" aria-label="吸管取色" aria-pressed="false">
+        <svg class="icon"><use href="#i-eyedropper"></use></svg>
+      </button>
+      <button class="btn btn-icon edit-tool" id="smudgeBtn" type="button" title="涂抹工具（模糊/锐化/减淡/加深/涂抹/图章）(S)" aria-label="涂抹工具" aria-pressed="false">
+        <svg class="icon"><use href="#i-smudge"></use></svg>
+      </button>
+      <button class="btn btn-icon edit-tool" id="symmetryBtn" type="button" title="对称绘制（参数在下方选择）" aria-label="对称绘制" aria-pressed="false">
+        <svg class="icon"><use href="#i-symmetry"></use></svg>
+      </button>
+    </div>
+    <div class="tool-group">
+      <button class="btn btn-icon edit-tool" id="selectBtn" type="button" title="选择图层：点击画布选中指针下的图层 (V)" aria-label="选择图层" aria-pressed="false">
+        <svg class="icon"><use href="#i-cursor"></use></svg>
+      </button>
       <button class="btn btn-icon edit-tool" id="cropBtn" type="button" title="裁剪" aria-label="裁剪">
         <svg class="icon"><use href="#i-crop"></use></svg>
       </button>
       <button class="btn edit-tool" id="rotateBtn" type="button" title="旋转（参数在下方调节）" aria-label="旋转" aria-expanded="false">
         <svg class="icon"><use href="#i-rotate-right"></use></svg><span class="btn-label">旋转</span>
       </button>
-      <button class="btn btn-icon" id="brushBtn" type="button" title="画笔（参数在下方调节）" aria-label="画笔">
+      <button class="btn btn-icon" id="brushBtn" type="button" title="画笔 / 钢笔（类型在下方选择）" aria-label="画笔与钢笔">
         <svg class="icon"><use href="#i-brush"></use></svg>
       </button>
       <button class="btn btn-icon" id="eraserBtn" type="button" title="橡皮擦（参数在下方调节）" aria-label="橡皮擦">
         <svg class="icon"><use href="#i-eraser"></use></svg>
       </button>
-      <button class="btn btn-icon" id="fillBtn" type="button" title="填充当前图层（参数在下方调节）" aria-label="填充颜色">
+      <button class="btn btn-icon" id="fillBtn" type="button" title="填充（类型在下方选择）" aria-label="填充">
         <svg class="icon"><use href="#i-fill"></use></svg>
       </button>
     </div>
@@ -119,6 +151,7 @@
     <div class="stage-viewport" id="stageViewport">
       <div class="canvas-wrap" id="canvasWrap" style="width: 1280px; height: 800px;">
         <canvas id="canvas" width="1280" height="800" style="width: 1280px; height: 800px;"></canvas>
+        <canvas class="pen-overlay" id="penOverlay" hidden></canvas>
         <div class="shape-preview" id="shapePreview" hidden></div>
         <div class="layer-box" id="layerBox" hidden>
           <span class="lb-handle lb-nw" data-handle="nw"></span>
@@ -131,6 +164,8 @@
           <span class="lb-handle lb-w" data-handle="w"></span>
           <span class="lb-rotate" data-handle="rotate" title="拖动旋转图层" aria-label="拖动旋转图层"></span>
         </div>
+        <canvas class="selection-overlay" id="selectionOverlay" hidden></canvas>
+        <canvas class="reference-overlay" id="referenceOverlay" hidden></canvas>
         <div class="crop-layer" id="cropLayer" hidden="">
           <div class="crop-box" id="cropBox">
             <div class="crop-grid"></div>
@@ -198,16 +233,183 @@
     </div>
 
     <div class="tool-actions" id="toolActions" hidden="">
+      <div class="brush-mode-group" id="brushModeGroup" hidden="">
+        <div class="shape-types brush-types" id="brushTypes" role="group" aria-label="画笔类型">
+          <button class="shape-type active" type="button" data-brush-type="brush" title="画笔：自由笔触绘制"><svg class="icon"><use href="#i-brush"></use></svg>画笔</button>
+          <button class="shape-type" type="button" data-brush-type="pen" title="钢笔：点击加点、拖动出曲线手柄，点起点闭合 / 双击或 Enter 结束"><svg class="icon"><use href="#i-pen"></use></svg>钢笔</button>
+        </div>
+        <div class="pen-controls" id="penControls" hidden="">
+          <label class="tool-color">
+            <span class="slider-label">填充</span>
+            <input type="color" id="penFill" value="#7e8691" aria-label="钢笔填充颜色">
+          </label>
+          <label class="tool-color">
+            <span class="slider-label">描边</span>
+            <input type="color" id="penStroke" value="#3a3f47" aria-label="钢笔描边颜色">
+          </label>
+          <label class="slider-row" style="grid-template-columns:32px minmax(0,1fr) 34px;width:108px;margin:0;">
+            <span class="slider-label">线宽</span>
+            <input type="range" id="penWidth" min="1" max="60" value="3">
+            <output class="slider-val" id="penWidthVal" for="penWidth">3px</output>
+          </label>
+          <label class="vec-check"><input type="checkbox" id="penFilled" checked> 填色</label>
+          <label class="vec-check"><input type="checkbox" id="penStroked"> 描边</label>
+          <span class="vec-tip" title="点起点闭合路径，双击或 Enter 结束开放路径">Enter 结束</span>
+        </div>
+      </div>
+      <div class="shape-types" id="shapeTypesPaint" role="group" aria-label="形状类型">
+        <button class="shape-type active" type="button" data-shape="rect" title="矩形：拖拽绘制"><svg class="icon"><use href="#i-rect"></use></svg>矩形</button>
+        <button class="shape-type" type="button" data-shape="ellipse" title="椭圆：拖拽绘制"><svg class="icon"><use href="#i-ellipse"></use></svg>椭圆</button>
+        <button class="shape-type" type="button" data-shape="polygon" title="多边形：逐点点击，点起点闭合 / 双击或 Enter 结束"><svg class="icon"><use href="#i-polygon"></use></svg>多边形</button>
+        <button class="shape-type" type="button" data-shape="line" title="直线：拖拽绘制"><svg class="icon"><use href="#i-line"></use></svg>直线</button>
+      </div>
+      <div class="shape-types fill-types" id="fillTypes" role="group" aria-label="填充类型">
+        <button class="shape-type active" type="button" data-fill-type="layer" title="整层填充：把整个图层填满"><svg class="icon"><use href="#i-fill-layer"></use></svg>整层</button>
+        <button class="shape-type" type="button" data-fill-type="bucket" title="油漆桶：按容差填充连通区域"><svg class="icon"><use href="#i-fill"></use></svg>油漆桶</button>
+      </div>
       <label class="slider-row" id="toolSizeGroup" hidden="">
         <span class="slider-label">笔触</span>
         <input type="range" id="paintSize" min="1" max="120" value="16" style="--p: 13%;">
-        <output class="slider-val" for="paintSize">16px</output>
+        <output class="slider-val" id="paintSizeVal" for="paintSize">16px</output>
+      </label>
+      <label class="slider-row" id="toolHardnessGroup" hidden="">
+        <span class="slider-label">硬度</span>
+        <input type="range" id="paintHardness" min="0" max="100" value="80" style="--p: 80%;">
+        <output class="slider-val" id="paintHardnessVal" for="paintHardness">80%</output>
+      </label>
+      <div class="brush-presets" id="brushPresets" hidden="">
+        <button class="brush-preset active" type="button" data-preset="hard" title="硬边">硬边</button>
+        <button class="brush-preset" type="button" data-preset="soft" title="柔边">柔边</button>
+        <button class="brush-preset" type="button" data-preset="airbrush" title="喷枪">喷枪</button>
+        <button class="brush-preset" type="button" data-preset="pencil" title="铅笔：颗粒笔触">铅笔</button>
+        <button class="brush-preset" type="button" data-preset="chalk" title="蜡笔：粗颗粒">蜡笔</button>
+        <button class="brush-preset" type="button" data-preset="charcoal" title="炭笔：松散颗粒">炭笔</button>
+        <button class="brush-preset" type="button" data-preset="watercolor" title="水彩：半透明晕染">水彩</button>
+        <button class="brush-preset" type="button" data-preset="marker" title="马克笔：均匀实色">马克笔</button>
+        <button class="brush-preset" type="button" data-preset="spray" title="喷溅：散点">喷溅</button>
+      </div>
+      <label class="slider-row" id="toolFlowGroup" hidden="" style="width:150px;">
+        <span class="slider-label">流量</span>
+        <input type="range" id="paintFlow" min="5" max="100" value="100">
+        <output class="slider-val" id="paintFlowVal" for="paintFlow">100%</output>
+      </label>
+      <label class="slider-row" id="toolSmoothGroup" hidden="" style="width:150px;">
+        <span class="slider-label">平滑</span>
+        <input type="range" id="paintSmooth" min="0" max="4" value="1">
+        <output class="slider-val" id="paintSmoothVal" for="paintSmooth">1</output>
       </label>
       <label class="tool-color" id="toolColorGroup" hidden="">
         <span class="slider-label">颜色</span>
         <input type="color" id="paintColor" value="#111111" aria-label="颜色">
       </label>
+      <label class="tool-color" id="toolColor2Group" hidden="">
+        <span class="slider-label">终点色</span>
+        <input type="color" id="paintColor2" value="#ffffff" aria-label="渐变终点颜色">
+      </label>
+      <div class="fill-modes" id="fillModes" hidden="">
+        <button class="fill-mode active" type="button" data-mode="solid" title="纯色填充">纯色</button>
+        <button class="fill-mode" type="button" data-mode="linear" title="线性渐变">线性</button>
+        <button class="fill-mode" type="button" data-mode="radial" title="径向渐变">径向</button>
+      </div>
+      <label class="slider-row" id="toleranceGroup" hidden="">
+        <span class="slider-label">容差</span>
+        <input type="range" id="bucketTolerance" min="0" max="100" value="20" style="--p: 20%;">
+        <output class="slider-val" id="bucketToleranceVal" for="bucketTolerance">20</output>
+      </label>
+      <label class="vec-check" id="lockAlphaGroup" hidden=""><input type="checkbox" id="lockAlpha"> 锁定透明度</label>
       <button class="btn" id="toolCancel" type="button">取消</button>
+    </div>
+
+    <div class="tool-actions vector-actions" id="vectorActions" hidden="">
+      <div class="shape-types" id="shapeTypesVector" role="group" aria-label="形状类型">
+        <button class="shape-type" type="button" data-shape="rect" title="矩形：拖拽绘制"><svg class="icon"><use href="#i-rect"></use></svg>矩形</button>
+        <button class="shape-type active" type="button" data-shape="ellipse" title="椭圆：拖拽绘制"><svg class="icon"><use href="#i-ellipse"></use></svg>椭圆</button>
+        <button class="shape-type" type="button" data-shape="polygon" title="多边形：逐点点击，点起点闭合 / 双击或 Enter 结束"><svg class="icon"><use href="#i-polygon"></use></svg>多边形</button>
+        <button class="shape-type" type="button" data-shape="line" title="直线：拖拽绘制"><svg class="icon"><use href="#i-line"></use></svg>直线</button>
+      </div>
+      <label class="tool-color" id="vectorFillGroup" hidden="">
+        <span class="slider-label">填充</span>
+        <input type="color" id="vectorFill" value="#7e8691" aria-label="填充颜色">
+      </label>
+      <label class="tool-color">
+        <span class="slider-label">描边</span>
+        <input type="color" id="vectorStroke" value="#3a3f47" aria-label="描边颜色">
+      </label>
+      <label class="slider-row" style="grid-template-columns:34px minmax(0,1fr) 40px;width:150px;margin:0;">
+        <span class="slider-label">线宽</span>
+        <input type="range" id="vectorWidth" min="1" max="60" value="3">
+        <output class="slider-val" id="vectorWidthVal" for="vectorWidth">3px</output>
+      </label>
+      <label class="vec-check"><input type="checkbox" id="vectorFilled" checked> 填色</label>
+      <label class="vec-check"><input type="checkbox" id="vectorStroked"> 描边</label>
+      <span class="vec-tip" id="vectorTip">点起点闭合 · 双击/Enter 结束</span>
+      <button class="btn" id="vectorCancel" type="button">取消</button>
+    </div>
+
+    <div class="tool-actions extra-actions" id="extraActions" hidden="">
+      <div class="extra-group" id="selectionActions" hidden="">
+        <div class="brush-presets" id="selectionTypes" role="group" aria-label="选区类型">
+          <button class="brush-preset active" type="button" data-sel-type="rect">矩形</button>
+          <button class="brush-preset" type="button" data-sel-type="ellipse">椭圆</button>
+          <button class="brush-preset" type="button" data-sel-type="lasso">套索</button>
+          <button class="brush-preset" type="button" data-sel-type="magic">魔棒</button>
+        </div>
+        <label class="slider-row" style="width:160px;">
+          <span class="slider-label">羽化</span>
+          <input type="range" id="selectionFeather" min="0" max="60" value="0">
+          <output class="slider-val" id="selectionFeatherVal" for="selectionFeather">0px</output>
+        </label>
+        <label class="slider-row" id="magicTolGroup" hidden="" style="width:160px;">
+          <span class="slider-label">容差</span>
+          <input type="range" id="magicTolerance" min="0" max="100" value="30">
+          <output class="slider-val" id="magicToleranceVal" for="magicTolerance">30</output>
+        </label>
+        <button class="btn" id="selectAllBtn" type="button" title="全选画布">全选</button>
+        <button class="btn" id="invertSelBtn" type="button" title="反选">反选</button>
+        <button class="btn" id="deselectBtn" type="button" title="取消选区">取消</button>
+      </div>
+      <div class="extra-group" id="eyedropperActions" hidden="">
+        <span class="slider-label">最近</span>
+        <div class="color-swatches" id="recentColors"></div>
+        <span class="vec-tip" id="eyedropperTip">点击画布取色</span>
+      </div>
+      <div class="extra-group" id="smudgeActions" hidden="">
+        <div class="brush-presets" id="smudgeTypes" role="group" aria-label="涂抹类型">
+          <button class="brush-preset active" type="button" data-smudge="blur">模糊</button>
+          <button class="brush-preset" type="button" data-smudge="sharpen">锐化</button>
+          <button class="brush-preset" type="button" data-smudge="dodge">减淡</button>
+          <button class="brush-preset" type="button" data-smudge="burn">加深</button>
+          <button class="brush-preset" type="button" data-smudge="smudge">涂抹</button>
+          <button class="brush-preset" type="button" data-smudge="stamp">图章</button>
+        </div>
+        <label class="slider-row" style="width:150px;">
+          <span class="slider-label">半径</span>
+          <input type="range" id="smudgeSize" min="1" max="120" value="24">
+          <output class="slider-val" id="smudgeSizeVal" for="smudgeSize">24px</output>
+        </label>
+        <label class="slider-row" style="width:150px;">
+          <span class="slider-label">强度</span>
+          <input type="range" id="smudgeStrength" min="1" max="100" value="40">
+          <output class="slider-val" id="smudgeStrengthVal" for="smudgeStrength">40%</output>
+        </label>
+        <button class="btn" id="smudgeCancel" type="button">取消</button>
+      </div>
+      <div class="extra-group" id="symmetryActions" hidden="">
+        <div class="brush-presets" id="symmetryModes" role="group" aria-label="对称模式">
+          <button class="brush-preset active" type="button" data-sym="none">关闭</button>
+          <button class="brush-preset" type="button" data-sym="mirror-x">垂直</button>
+          <button class="brush-preset" type="button" data-sym="mirror-y">水平</button>
+          <button class="brush-preset" type="button" data-sym="quad">四象</button>
+          <button class="brush-preset" type="button" data-sym="radial">径向</button>
+        </div>
+        <label class="slider-row" id="symmetrySectorsGroup" hidden="" style="width:150px;">
+          <span class="slider-label">份数</span>
+          <input type="range" id="symmetrySectors" min="2" max="16" value="6">
+          <output class="slider-val" id="symmetrySectorsVal" for="symmetrySectors">6</output>
+        </label>
+        <span class="vec-tip">对称中心为画布中心</span>
+        <button class="btn" id="symmetryCancel" type="button">关闭</button>
+      </div>
     </div>
 
     <div class="tool-actions rotate-actions" id="rotateActions" hidden="">
@@ -224,6 +426,7 @@
       <div class="panel-tabs" role="tablist" aria-label="控制面板">
         <button class="panel-tab active" id="tabLayers" type="button" role="tab" aria-selected="true" aria-controls="paneLayers">图层</button>
         <button class="panel-tab" id="tabCanvas" type="button" role="tab" aria-selected="false" aria-controls="paneCanvas">画布</button>
+        <button class="panel-tab" id="tabHistory" type="button" role="tab" aria-selected="false" aria-controls="paneHistory">历史</button>
       </div>
     </div>
 
@@ -275,6 +478,37 @@
       <label class="color-row">
         <span class="slider-label">颜色</span>
         <input type="color" id="textColor" value="#111111" aria-label="文字颜色">
+      </label>
+      <div class="text-style-row">
+        <select class="font-select" id="textFont" aria-label="字体">
+          <option value='"Microsoft YaHei", "PingFang SC", sans-serif'>黑体 · 微软雅黑</option>
+          <option value='"SimSun", "Songti SC", serif'>宋体</option>
+          <option value='"KaiTi", "STKaiti", serif'>楷体</option>
+          <option value='Georgia, "Times New Roman", serif'>Georgia 衬线</option>
+          <option value='Impact, "Arial Black", sans-serif'>Impact 粗黑</option>
+          <option value='Arial, Helvetica, sans-serif'>Arial 无衬线</option>
+        </select>
+      </div>
+      <div class="text-style-row">
+        <button class="chip" id="textBold" type="button" title="粗体">B</button>
+        <button class="chip" id="textItalic" type="button" title="斜体"><i>I</i></button>
+        <div class="seg-inline" id="textAlign">
+          <button class="seg active" type="button" data-align="center" title="居中">居中</button>
+          <button class="seg" type="button" data-align="left" title="左对齐">左</button>
+          <button class="seg" type="button" data-align="right" title="右对齐">右</button>
+        </div>
+      </div>
+      <label class="color-row">
+        <span class="slider-label">描边</span>
+        <input type="color" id="textStrokeColor" value="#3a2b1a" aria-label="描边颜色">
+        <input type="range" id="textStrokeWidth" min="0" max="30" value="0" title="描边宽度">
+        <output class="slider-val" id="textStrokeWidthVal" for="textStrokeWidth">0</output>
+      </label>
+      <label class="color-row">
+        <span class="slider-label">阴影</span>
+        <input type="color" id="textShadowColor" value="#000000" aria-label="阴影颜色">
+        <input type="range" id="textShadowBlur" min="0" max="40" value="0" title="阴影模糊">
+        <output class="slider-val" id="textShadowBlurVal" for="textShadowBlur">0</output>
       </label>
     </section>
 
@@ -358,12 +592,43 @@
     </section>
     </div>
 
+    <div class="panel-pane" id="paneHistory" role="tabpanel" aria-labelledby="tabHistory" hidden>
+      <section class="group">
+        <h2 class="group-title">历史记录 <span class="layer-count" id="historyCount">0</span></h2>
+        <div class="history-list" id="historyList"></div>
+      </section>
+      <section class="group">
+        <h2 class="group-title">参考图</h2>
+        <div class="ref-controls">
+          <button class="btn" id="refLoadBtn" type="button">载入参考图</button>
+          <button class="btn" id="refClearBtn" type="button">清除</button>
+        </div>
+        <label class="slider-row">
+          <span class="slider-label">透明</span>
+          <input type="range" id="refOpacity" min="5" max="100" value="35">
+          <output class="slider-val" id="refOpacityVal" for="refOpacity">35%</output>
+        </label>
+        <input type="file" id="refFileInput" accept="image/*" hidden="">
+        <p class="ref-tip">参考图只用于临摹，不参与导出与工程保存。</p>
+      </section>
+      <section class="group">
+        <h2 class="group-title">可编辑矢量</h2>
+        <p class="ref-tip" id="vectorInfo">选中矢量图层后可重新填充、描边。</p>
+        <div class="ref-controls">
+          <label class="tool-color"><span class="slider-label">填充</span><input type="color" id="vecEditFill" value="#7e8691"></label>
+          <label class="tool-color"><span class="slider-label">描边</span><input type="color" id="vecEditStroke" value="#3a3f47"></label>
+          <button class="btn" id="vecEditApply" type="button">重绘</button>
+        </div>
+      </section>
+    </div>
+
     <footer class="panel-foot">全部处理在浏览器本地完成，图片不会上传。</footer>
   </aside>
 </main>
 
 <input type="file" id="fileInput" accept="image/*" hidden="">
-<input type="file" id="layerImageInput" accept="image/*" hidden="">
+<input type="file" id="layerImageInput" accept="image/*" multiple hidden="">
+<input type="file" id="projectFileInput" accept=".doimg,application/json" hidden="">
 
 <div class="modal" id="newModal" hidden="">
   <div class="modal-veil" data-close=""></div>
@@ -414,17 +679,24 @@
   <div class="modal-veil" data-close=""></div>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
     <header class="modal-head">
-      <h2 id="exportTitle">导出图片</h2>
+      <h2 id="exportTitle">导出</h2>
       <button class="icon-btn" type="button" data-close="" aria-label="关闭">
         <svg class="icon"><use href="#i-close"></use></svg>
       </button>
     </header>
     <div class="modal-body">
-      <div class="field-label">格式</div>
-      <div class="segmented" id="exportFormats">
-        <button class="seg active" type="button" data-format="png">PNG</button>
-        <button class="seg" type="button" data-format="jpeg">JPG</button>
-        <button class="seg" type="button" data-format="webp">WEBP</button>
+      <div class="field-label">导出内容</div>
+      <div class="segmented" id="exportKind">
+        <button class="seg active" type="button" data-kind="image">图片（合并图层）</button>
+        <button class="seg" type="button" data-kind="project">工程（保留图层）</button>
+      </div>
+      <div id="exportImageBlock">
+        <div class="field-label">格式</div>
+        <div class="segmented" id="exportFormats">
+          <button class="seg active" type="button" data-format="png">PNG</button>
+          <button class="seg" type="button" data-format="jpeg">JPG</button>
+          <button class="seg" type="button" data-format="webp">WEBP</button>
+        </div>
       </div>
       <div class="field-label">文件名</div>
       <div class="size-field">
@@ -436,7 +708,7 @@
         <input type="range" id="exportQuality" min="40" max="100" value="92">
         <output class="slider-val" for="exportQuality">92%</output>
       </div>
-      <p class="export-name">输出文件 <span class="mono" id="exportFileName">—</span></p>
+      <p class="export-name" id="exportNameHint">输出文件 <span class="mono" id="exportFileName">—</span></p>
     </div>
     <footer class="modal-foot">
       <button class="btn" type="button" data-close="">取消</button>
@@ -446,25 +718,35 @@
 </div>
 
 <!-- 模块按依赖顺序加载，全部挂载在 window.Doimage 命名空间下 -->
-<script src="js/utils.js?v=1.93"></script>
-<script src="js/state.js?v=1.93"></script>
-<script src="js/dom.js?v=1.93"></script>
-<script src="js/renderer.js?v=1.93"></script>
-<script src="js/layers.js?v=1.93"></script>
-<script src="js/paint.js?v=1.93"></script>
-<script src="js/move.js?v=1.93"></script>
-<script src="js/crop.js?v=1.93"></script>
-<script src="js/transform.js?v=1.93"></script>
-<script src="js/tune.js?v=1.93"></script>
-<script src="js/importer.js?v=1.93"></script>
-<script src="js/newdoc.js?v=1.93"></script>
-<script src="js/exporter.js?v=1.93"></script>
-<script src="js/controls.js?v=1.93"></script>
-<script src="js/zoom.js?v=1.93"></script>
-<script src="js/guides.js?v=1.93"></script>
-<script src="js/history.js?v=1.93"></script>
-<script src="js/shortcuts.js?v=1.93"></script>
-<script src="js/app.js?v=1.93"></script>
+<script src="js/utils.js?v=3.3"></script>
+<script src="js/engine.js?v=3.3"></script>
+<script src="js/state.js?v=3.3"></script>
+<script src="js/dom.js?v=3.3"></script>
+<script src="js/layer-model.js?v=3.3"></script>
+<script src="js/renderer.js?v=3.3"></script>
+<script src="js/layers.js?v=3.3"></script>
+<script src="js/paint.js?v=3.3"></script>
+<script src="js/vector.js?v=3.3"></script>
+<script src="js/shapemenu.js?v=3.3"></script>
+<script src="js/select.js?v=3.3"></script>
+<script src="js/selection.js?v=3.3"></script>
+<script src="js/extratools.js?v=3.3"></script>
+<script src="js/move.js?v=3.3"></script>
+<script src="js/crop.js?v=3.3"></script>
+<script src="js/transform.js?v=3.3"></script>
+<script src="js/tune.js?v=3.3"></script>
+<script src="js/importer.js?v=3.3"></script>
+<script src="js/newdoc.js?v=3.3"></script>
+<script src="js/exporter.js?v=3.3"></script>
+<script src="js/project.js?v=3.3"></script>
+<script src="js/controls.js?v=3.3"></script>
+<script src="js/zoom.js?v=3.3"></script>
+<script src="js/guides.js?v=3.3"></script>
+<script src="js/history.js?v=3.3"></script>
+<script src="js/shortcuts.js?v=3.3"></script>
+<script src="js/pro-features.js?v=3.3"></script>
+<script src="js/ai-api.js?v=3.3"></script>
+<script src="js/app.js?v=3.3"></script>
 
 
 

@@ -1,7 +1,9 @@
 /* 缩放组件：适配窗口、百分比缩放、快捷键入口与视图栏状态 */
 (function () {
   const D = (window.Doimage = window.Doimage || {});
-  const STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+  /* 与渲染器一致的最小缩放档：低于 5% 时仍可缩小到 2%，到顶后不再继续 */
+  const MIN_SCALE = 0.02;
+  const STEPS = [MIN_SCALE, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 
   D.createZoom = ({ els, state, renderer, onViewChange = () => {} }) => {
     function maxScale() {
@@ -25,7 +27,7 @@
       const fx = before.width ? D.clamp((bx - before.left) / before.width, 0, 1) : 0.5;
       const fy = before.height ? D.clamp((by - before.top) / before.height, 0, 1) : 0.5;
 
-      state.zoom = next === 'fit' ? 'fit' : D.clamp(Number(next), 0.05, maxScale());
+      state.zoom = next === 'fit' ? 'fit' : D.clamp(Number(next), MIN_SCALE, maxScale());
       renderer.render();
 
       /* 缩放后调整平移量，让锚点仍指向同一处画面 */
@@ -36,14 +38,16 @@
     }
 
     /* 滚轮缩放：按 0.5 / 1 倍档位步进，以光标所在位置为锚点 */
-    const WHEEL_STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8];
+    const WHEEL_STEPS = [MIN_SCALE, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8];
 
     function nextStep(current, direction) {
       const usable = WHEEL_STEPS.filter((step) => step <= maxScale() + 1e-6);
-      if (!usable.length) return D.clamp(current, 0.05, maxScale());
+      if (!usable.length) return D.clamp(current, MIN_SCALE, maxScale());
       if (direction > 0) {
         return usable.find((step) => step > current + 0.001) || usable[usable.length - 1];
       }
+      /* 已在最小档：保持当前值，onWheel 会跳过 apply，避免反而放大 */
+      if (current <= usable[0] + 0.001) return current;
       return [...usable].reverse().find((step) => step < current - 0.001) || usable[0];
     }
 
@@ -74,7 +78,7 @@
     }
 
     function isFormField(target) {
-      return !!(target && target.closest && target.closest('input, textarea, select, [contenteditable="true"]'));
+      return !!(target && target.closest && target.closest('input, textarea, select, [contenteditable="true"], button, [role="button"]'));
     }
 
     function onKeyDown(event) {
@@ -126,15 +130,19 @@
     function zoomOut() {
       const current = state.scale || 1;
       const lower = STEPS.filter((step) => step < current - 0.001);
-      apply(lower.length ? lower[lower.length - 1] : STEPS[0]);
+      /* 已在最小档：不再 apply，避免低于 5% 时反而跳回 5% */
+      if (!lower.length) return;
+      apply(lower[lower.length - 1]);
     }
 
     function fit() {
-      /* 适配窗口时回到居中位置 */
+      /* 适配窗口不做锚点补偿：直接归零平移后渲染，避免放大后画布大幅偏移 */
+      if (!state.work || state.cropMode) return;
+      state.zoom = 'fit';
       state.panX = 0;
       state.panY = 0;
+      renderer.render();
       applyPan();
-      apply('fit');
     }
 
     function actual() {

@@ -217,12 +217,12 @@
   z-index: 4;
   transform: translateX(-50%);
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  max-width: calc(100% - 24px);
-  padding: 8px 12px;
+  gap: 8px;
+  max-width: calc(100% - 8px);
+  padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: rgba(16, 14, 11, 0.86);
@@ -262,11 +262,66 @@
   padding: 0 10px;
 }
 .rotate-actions .slider-row { flex: none; width: 220px; }
+/* 钢笔路径覆盖层：浮在画布之上显示锚点与手柄，不拦截指针 */
+.pen-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+body.vector-pen #canvas { cursor: crosshair; }
+/* 矢量/钢笔参数条内的勾选项与提示 */
+.vector-actions .vec-check, .pen-controls .vec-check {
+  display: inline-flex; align-items: center; gap: 4px;
+  flex: none; font-size: 11px; color: #cfc6b8; white-space: nowrap; cursor: pointer;
+}
+.vector-actions .vec-check input, .pen-controls .vec-check input { accent-color: var(--accent); width: 13px; height: 13px; }
+.vector-actions .vec-tip, .pen-controls .vec-tip { flex: none; font-size: 10px; color: #8e8578; white-space: nowrap; }
+.brush-mode-group, .pen-controls {
+  display: inline-flex; align-items: center; gap: 8px;
+  flex-wrap: wrap; justify-content: center; max-width: 100%;
+}
+.brush-types { padding-right: 8px; border-right: 1px solid var(--line); }
+.pen-controls .tool-color { gap: 5px; }
+.pen-controls .vec-tip { margin-left: 4px; }
+/* 笔刷预设与填充模式的小按钮组 */
+.brush-presets, .fill-modes { display: inline-flex; gap: 3px; flex: none; }
+.brush-preset, .fill-mode {
+  padding: 3px 7px; font-size: 10px; line-height: 1;
+  color: #bdb4a6; background: rgba(255,255,255,0.04);
+  border: 1px solid var(--line); border-radius: 5px; cursor: pointer;
+}
+.brush-preset.active, .fill-mode.active { color: #f0c98d; background: var(--accent-soft); border-color: var(--accent); }
+/* 形状类型选择：参数条内的一组小按钮 */
+.shape-types { display: inline-flex; gap: 3px; flex: none; }
+.shape-type {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 3px 7px; font-size: 10px; line-height: 1;
+  color: #bdb4a6; background: rgba(255,255,255,0.04);
+  border: 1px solid var(--line); border-radius: 5px; cursor: pointer;
+}
+.shape-type .icon { width: 12px; height: 12px; }
+.shape-type.active { color: #f0c98d; background: var(--accent-soft); border-color: var(--accent); }
+.shape-type:disabled { opacity: 0.35; cursor: not-allowed; }
 /* 裁剪/旋转进行中图层面板锁定（inert），弱化显示提示不可编辑 */
 .panel[inert] { opacity: 0.55; }
 /* 矩形面板的颜色行 */
 .shape-color-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .chip:disabled { opacity: 0.35; cursor: not-allowed; }
+/* 文字增强：字体选择、样式按钮与对齐 */
+.text-style-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.font-select {
+  flex: 1; min-width: 0; height: 28px; padding: 0 8px;
+  color: var(--text); background: var(--surface, #1a1815);
+  border: 1px solid var(--line); border-radius: 6px; font-size: 12px; cursor: pointer;
+}
+.text-style-row .chip { min-width: 28px; text-align: center; font-weight: 700; }
+.seg-inline { display: inline-flex; gap: 2px; margin-left: auto; }
+.seg-inline .seg { padding: 4px 8px; font-size: 11px; }
+/* 文字面板内带滑杆的颜色行：颜色 + 滑杆 + 数值 */
+#textGroup .color-row:has(input[type="range"]) input[type="color"] { flex: none; }
+#textGroup .color-row:has(input[type="range"]) input[type="range"] { flex: 1; margin: 0 8px; min-width: 0; }
+#textGroup .color-row:has(input[type="range"]) .slider-val { flex: none; min-width: 28px; text-align: right; }
 /* 图层控制框：跟随当前图层偏移，可显示在画布之外；框内可拖动移动，8 个手柄用于缩放/拉伸 */
 .layer-box {
   position: absolute;
@@ -324,9 +379,12 @@
 .layer-box.is-base .lb-handle, .layer-box.no-scale .lb-handle { display: none; }
 .layer-box.is-base .lb-rotate { display: none; }
 /* 绘制工具激活时控制框与手柄保持显示：框体不拦截指针（画布上可正常落笔），手柄仍可拖拽 */
-body.painting .layer-box { pointer-events: none; }
+body.painting .layer-box,
+body.selecting .layer-box { pointer-events: none; }
 body.painting .layer-box .lb-handle,
-body.painting .layer-box .lb-rotate { pointer-events: auto; }
+body.painting .layer-box .lb-rotate,
+body.selecting .layer-box .lb-handle,
+body.selecting .layer-box .lb-rotate { pointer-events: auto; }
 
 /* 矩形拖拽预览：松手后才会生成矩形图层 */
 .shape-preview {
@@ -728,3 +786,71 @@ body.cropping .guide-layer { display: none; }
 .size-x { color: var(--muted); font-size: 11px; }
 .size-unit { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px 20px; }
+
+/* 选区覆盖层与扩展工具参数条 */
+.selection-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+body.selecting-region #canvas,
+body.eyedropper-active #canvas,
+body.smudging #canvas { cursor: crosshair; }
+.extra-actions { flex-wrap: wrap; max-width: min(96%, 1200px); }
+.extra-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.extra-group[hidden] { display: none; }
+.extra-actions .slider-row { margin: 0; }
+.brush-presets { flex-wrap: wrap; }
+.color-swatches { display: inline-flex; gap: 4px; flex-wrap: wrap; flex: none; }
+.color-swatch {
+  width: 20px; height: 20px; padding: 0;
+  border: 1px solid var(--line); border-radius: 5px;
+  cursor: pointer;
+}
+.color-swatch.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 图层混合模式与蒙版控件 */
+.layer-meta-row {
+  display: flex; align-items: center; gap: 4px;
+  padding: 0 6px 6px;
+}
+.layer-blend {
+  flex: 1; min-width: 0; height: 22px;
+  padding: 0 4px; font-size: 10px;
+  color: var(--text); background: rgba(0,0,0,0.24);
+  border: 1px solid var(--line); border-radius: 5px;
+}
+.layer-mini-btn {
+  flex: none; height: 22px; min-width: 26px; padding: 0 5px;
+  font-size: 10px; color: var(--muted);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--line); border-radius: 5px; cursor: pointer;
+}
+.layer-mini-btn:hover { color: var(--text); border-color: var(--accent); }
+.layer-mini-btn.is-on { color: #f0c98d; background: var(--accent-soft); border-color: var(--accent); }
+.layer-name-input {
+  width: 100%; padding: 1px 4px; font-size: 11px;
+  color: var(--text); background: rgba(0,0,0,0.3);
+  border: 1px solid var(--accent); border-radius: 4px;
+}
+/* 选区/吸管/涂抹激活时控制框不拦截画布指针，手柄保留可用 */
+body.selecting-region .layer-box,
+body.eyedropper-active .layer-box,
+body.smudging .layer-box { pointer-events: none; }
+body.selecting-region .layer-box .lb-handle,
+body.selecting-region .layer-box .lb-rotate,
+body.smudging .layer-box .lb-handle,
+body.smudging .layer-box .lb-rotate { pointer-events: auto; }
+.reference-overlay { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; }
+.history-list { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; }
+.history-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 8px; font-size: 11px; color: var(--muted);
+  border: 1px solid transparent; border-radius: 5px; cursor: pointer;
+}
+.history-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+.history-item.current { color: #f0c98d; background: var(--accent-soft); border-color: var(--accent); }
+.history-item .history-step { font-family: var(--font-mono); font-size: 10px; opacity: 0.7; }
+.ref-controls { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.ref-tip { margin: 4px 0 0; font-size: 10px; color: var(--muted); line-height: 1.5; }

@@ -143,6 +143,7 @@
       };
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
     }
 
     function onPointerMove(event) {
@@ -203,6 +204,7 @@
       dragging = null;
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     }
 
     function relayout() {
@@ -247,7 +249,9 @@
           const isWidth = input === els.cropW;
           const bounds = isWidth ? els.cropLayer.clientWidth : els.cropLayer.clientHeight;
           const start = isWidth ? rect.x : rect.y;
-          const max = Math.max(MIN_SIZE, bounds - start);
+          /* 旋转裁剪允许框越界，宽高输入不做画布边界夹紧，只保留最小尺寸与 8000 上限 */
+          const rotated = !!readAngle();
+          const max = rotated ? 8000 : Math.max(MIN_SIZE, bounds - start);
           const next = D.clamp((Number(input.value) || 0) * scale, MIN_SIZE, max);
           if (isWidth) rect.width = next;
           else rect.height = next;

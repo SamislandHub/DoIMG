@@ -8,7 +8,10 @@
     }
 
     function bind() {
+      /* 捕获阶段监听：先于其他模块的 bubble 处理（弹窗的 Esc 关闭）观察弹窗状态 */
       document.addEventListener('keydown', (event) => {
+        /* 有弹窗时只交给弹窗自身处理，屏蔽裁剪确认/取消与新建/打开/导出快捷键 */
+        if (document.querySelector('.modal:not([hidden])')) return;
         const mod = event.ctrlKey || event.metaKey;
         const key = event.key.toLowerCase();
 
@@ -64,10 +67,10 @@
           return;
         }
 
-        if (isTyping(event.target) || !state.work) return;
+        if (isTyping(event.target) || !state.work || mod || event.altKey) return;
         if (key === 'r') guides.toggleRulers();
         else if (key === 'g') guides.toggleGuides();
-      });
+      }, true);
     }
 
     return { bind };

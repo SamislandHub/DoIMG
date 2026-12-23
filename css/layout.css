@@ -103,6 +103,10 @@
   border-color: rgba(232, 164, 76, 0.55);
   background: var(--accent-soft);
 }
+/* 形状工具主按钮：单个图标，点击激活当前类型；类型在下方参数条选择 */
+.shape-main { display: inline-flex; align-items: center; justify-content: center; }
+.shape-main > .icon { width: 16px; height: 16px; }
+.shape-main.active { color: var(--accent); border-color: rgba(232, 164, 76, 0.55); background: var(--accent-soft); }
 
 .workspace {
   display: grid;

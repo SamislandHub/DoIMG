@@ -6,6 +6,8 @@
   D.createHistory = ({ els, state, renderer, layers, tune, crop }) => {
     let entries = [];
     let index = -1;
+    const listeners = new Set();
+    const emit = () => listeners.forEach((fn) => fn(info()));
 
     /* 图层画布只在操作时整体替换、从不原地修改，因此快照可直接引用画布 */
     function snapshot() {
@@ -29,6 +31,14 @@
         const other = b.layers[i];
         return layer.id === other.id
           && layer.canvas === other.canvas
+          && (layer.mask || null) === (other.mask || null)
+          && (layer.maskVersion || 0) === (other.maskVersion || 0)
+          && (layer.blend || 'source-over') === (other.blend || 'source-over')
+          && (layer.groupId || null) === (other.groupId || null)
+          && !!layer.isGroup === !!other.isGroup
+          && !!layer.locked === !!other.locked
+          && layer.name === other.name
+          && (layer.vector || null) === (other.vector || null)
           && layer.visible === other.visible
           && layer.opacity === other.opacity
           && layer.isBase === other.isBase
@@ -50,6 +60,7 @@
       entries = [snapshot()];
       index = 0;
       syncButtons();
+      emit();
     }
 
     function commit() {
@@ -62,10 +73,12 @@
       if (entries.length > LIMIT) entries.shift();
       index = entries.length - 1;
       syncButtons();
+      emit();
     }
 
     function apply(entry) {
-      state.layers = entry.layers.map((layer) => ({ ...layer }));
+      /* 快照只有数据字段，撤销时恢复对应的图层子类原型 */
+      state.layers = entry.layers.map((layer) => D.rehydrateLayer({ ...layer }));
       state.activeLayerId = entry.activeLayerId;
       state.adjustments = { ...entry.adjustments };
       state.preset = entry.preset;
@@ -87,6 +100,7 @@
         renderer.render();
       }
       syncButtons();
+      emit();
     }
 
     function undo() {
@@ -103,12 +117,33 @@
       apply(entries[index]);
     }
 
+    function jump(target) {
+      const i = D.clamp(Math.round(Number(target)), 0, entries.length - 1);
+      if (i === index || i < 0) return;
+      if (state.cropMode) crop.exit();
+      index = i;
+      apply(entries[index]);
+    }
+
+    function info() {
+      return { index, count: entries.length, canUndo: index > 0, canRedo: index < entries.length - 1 };
+    }
+
+    function describe() {
+      return entries.map((entry, i) => ({
+        index: i,
+        layers: entry.layers.length,
+        top: (entry.layers[entry.layers.length - 1] || {}).name || '背景',
+        current: i === index
+      }));
+    }
+
     function bind() {
       els.undoBtn.addEventListener('click', undo);
       els.redoBtn.addEventListener('click', redo);
       syncButtons();
     }
 
-    return { bind, reset, commit, undo, redo, syncButtons };
+    return { bind, reset, commit, undo, redo, jump, info, describe, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, syncButtons, current: () => (index >= 0 ? entries[index] : null) };
   };
 })();
